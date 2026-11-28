@@ -1,4 +1,5 @@
-/* M6 real-browser acceptance for the Learn study workspace. Synthetic identities only.
+/* M6/M7 real-browser acceptance for the Learn study workspace and the configurable Test.
+ * Synthetic identities only.
  * Uses a FRESH database `clp_learn_m6` on the isolated local PostgreSQL 17 cluster
  * (127.0.0.1:55417, never 5432), the compiled API (LEARN_ENABLED=true, evidence v2,
  * mastery rule v2) and the Vite dev server. The student flow runs through the web UI.
@@ -133,6 +134,7 @@ async function main() {
     LEARN_ENABLED: 'true',
     EVIDENCE_SCHEMA_VERSION: '2',
     MASTERY_RULE_VERSION: '2',
+    TEST_ENABLED: 'true',
     TZ: 'UTC',
   });
   require('reflect-metadata');
@@ -307,6 +309,88 @@ async function main() {
     assert.deepEqual(row.completion, { total: 2, correct: 2, completed: true });
     assert.deepEqual(consoleErrors, []);
   });
+
+  let testAssignmentId;
+  await step('M7: teacher assigns a configured Test to the class', async () => {
+    const res = await call(tPage, `/teacher/classes/${klass.publicId}/assignments/bulk`, 'POST', {
+      lessonId: lesson.publicId,
+      activity: 'TEST',
+      testConfig: { questionCount: 2, formats: ['MULTIPLE_CHOICE', 'TYPING'] },
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.created[0].activity, 'TEST');
+    testAssignmentId = res.body.created[0].assignmentId;
+  });
+
+  const testQuestions = () =>
+    prisma.answerSession.findMany({
+      where: { actorId: student.id, studySession: { kind: 'TEST' } },
+      orderBy: { position: 'asc' },
+    });
+  await step(
+    'M7: student drafts answers; a reload resumes the same drafts; no key is shown',
+    async () => {
+      await sPage.reload();
+      await sPage.getByText('Bài được giao', { exact: true }).first().click();
+      await sPage.getByRole('button', { name: 'Làm bài kiểm tra' }).click();
+      await sPage.getByRole('button', { name: 'Nộp bài kiểm tra' }).waitFor();
+      const [q1] = await testQuestions();
+      assert.equal(q1.format, 'MULTIPLE_CHOICE');
+      const body = await sPage.locator('section[aria-label="Bài kiểm tra"]').innerText();
+      assert.ok(!body.includes('Đáp án:'), 'no answer before submission');
+      await sPage.getByRole('radio', { name: q1.answerKey, exact: true }).click();
+      await sPage.getByText('Đang lưu…').waitFor({ state: 'hidden' });
+      await sPage.screenshot({ path: path.join(output, '06-test-draft.png'), fullPage: true });
+      await sPage.reload();
+      await sPage.getByText('Bài được giao', { exact: true }).first().click();
+      await sPage.getByRole('button', { name: 'Làm bài kiểm tra' }).click();
+      await sPage
+        .getByRole('radio', { name: q1.answerKey, exact: true })
+        .and(sPage.locator('[aria-checked="true"]'))
+        .waitFor();
+      assert.equal(
+        await prisma.studySession.count({ where: { actorId: student.id, kind: 'TEST' } }),
+        1,
+      );
+      await sPage.getByLabel('Câu trả lời câu 2').fill('错');
+      await sPage.getByLabel('Câu trả lời câu 2').blur();
+      await sPage.getByText('Đang lưu…').waitFor({ state: 'hidden' });
+    },
+  );
+
+  await step(
+    'M7: whole-test submission shows the derived score and the assignment completes',
+    async () => {
+      await sPage.getByRole('button', { name: 'Nộp bài kiểm tra' }).click();
+      await sPage.getByText('Bạn đã trả lời tất cả các câu.').waitFor();
+      await sPage.getByRole('button', { name: 'Nộp bài', exact: true }).click();
+      await sPage.getByText('Điểm: 1/2 (50%)').waitFor();
+      await sPage.getByText('Đáp án:').first().waitFor();
+      await sPage.screenshot({ path: path.join(output, '07-test-result.png'), fullPage: true });
+      await sPage.getByRole('button', { name: 'Xong' }).click();
+      await sPage.getByText('Đúng 1/2 câu').first().waitFor();
+      await sPage.screenshot({
+        path: path.join(output, '08-test-assignment-done.png'),
+        fullPage: true,
+      });
+      const tests = await prisma.studySession.findMany({
+        where: { actorId: student.id, kind: 'TEST' },
+      });
+      assert.equal(tests.length, 1);
+      assert.equal(tests[0].status, 'FINALIZED');
+      const assessment = await prisma.learningEvent.findMany({
+        where: { actorId: student.id, metadata: { path: ['context'], equals: 'ASSESSMENT' } },
+      });
+      assert.equal(assessment.length, 2);
+      const list = await call(
+        tPage,
+        `/teacher/classes/${klass.publicId}/students/${student.publicId}/assignments`,
+      );
+      const row = list.body.assignments.find((a) => a.assignmentId === testAssignmentId);
+      assert.deepEqual(row.completion, { total: 2, correct: 1, completed: true });
+      assert.deepEqual(consoleErrors, []);
+    },
+  );
 }
 
 main()

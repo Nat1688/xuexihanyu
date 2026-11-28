@@ -20,3 +20,4 @@ export * from './exercise-definition';
 export * from './exercise-errors';
 export * from './exercise-mode';
 export * from './normalization';
+export * from './answer-policy';

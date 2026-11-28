@@ -62,6 +62,7 @@ import {
   type NoteRepository,
   type NoteRecord,
 } from './teacher-ports';
+import { parseTestConfig, TestConfigError } from '../../study/domain/test-policy';
 
 /** Hard bounds on teacher-supplied class fields. */
 export const CLASS_TITLE_MAX = 120;
@@ -78,6 +79,8 @@ export interface TeacherServiceDeps {
    * Absent = true so unit wiring stays simple; the Nest module passes the flag.
    */
   readonly learnEnabled?: boolean;
+  /** M7: whether TEST assignments may be created (mirrors `TEST_ENABLED`). Absent = true. */
+  readonly testEnabled?: boolean;
 }
 
 // --- views ------------------------------------------------------------------
@@ -179,6 +182,8 @@ export interface CreateAssignmentInput {
   readonly activity?: unknown;
   /** M6: true = assign the NEXT cycle when this activity was already assigned. */
   readonly repeat?: unknown;
+  /** M7: Test settings (TEST only): questionCount, formats, typingMode, script. */
+  readonly testConfig?: unknown;
 }
 
 /** M6: assign one lesson + activity to a whole class (or a subset of it). */
@@ -187,6 +192,7 @@ export interface BulkAssignmentInput {
   readonly dueAt?: unknown;
   readonly activity?: unknown;
   readonly repeat?: unknown;
+  readonly testConfig?: unknown;
   /** Optional subset of enrolled students; absent = every enrolled student. */
   readonly studentIds?: unknown;
 }
@@ -197,7 +203,7 @@ export interface BulkAssignmentView {
 }
 
 /** M6: activities a teacher may assign today (TEST is added by M7). */
-export const ASSIGNABLE_ACTIVITIES: readonly AssignmentActivityKind[] = ['LESSON', 'LEARN'];
+export const ASSIGNABLE_ACTIVITIES: readonly AssignmentActivityKind[] = ['LESSON', 'LEARN', 'TEST'];
 /** M6: roster bound for one bulk request. */
 export const BULK_ASSIGN_MAX_STUDENTS = 200;
 
@@ -312,6 +318,7 @@ export class TeacherService {
     const dueAt = this.optionalDueAt(input.dueAt);
     const activity = this.optionalActivity(input.activity);
     const repeat = this.optionalRepeat(input.repeat, activity);
+    const config = this.optionalTestConfig(input.testConfig, activity);
 
     await this.requireEnrolled(klass, studentId);
 
@@ -326,6 +333,7 @@ export class TeacherService {
       repeat,
       dueAt,
       now,
+      config,
     );
     if (!created) throw new TeacherAssignmentExistsError();
     return this.toAssignmentView(created);
@@ -348,6 +356,7 @@ export class TeacherService {
     const dueAt = this.optionalDueAt(input.dueAt);
     const activity = this.optionalActivity(input.activity);
     const repeat = this.optionalRepeat(input.repeat, activity);
+    const config = this.optionalTestConfig(input.testConfig, activity);
 
     const roster = await this.deps.enrollments.listByClass(
       klass.publicId,
@@ -384,6 +393,7 @@ export class TeacherService {
         repeat,
         dueAt,
         now,
+        config,
       );
       if (row) created.push(this.toAssignmentView(row));
       else skipped.push({ studentId, reason: 'ALREADY_ASSIGNED' });
@@ -400,6 +410,7 @@ export class TeacherService {
     repeat: boolean,
     dueAt: Date | null,
     now: Date,
+    activityConfig: Record<string, unknown> | null = null,
   ): Promise<AssignmentRecord | null> {
     let cycle = 1;
     if (activity === 'LESSON') {
@@ -425,6 +436,7 @@ export class TeacherService {
       dueAt,
       createdAt: now,
       ...(activity === 'LESSON' ? {} : { activityKind: activity, cycle }),
+      ...(activityConfig ? { activityConfig } : {}),
     });
   }
 
@@ -678,7 +690,29 @@ export class TeacherService {
     if (value === 'LEARN' && this.deps.learnEnabled === false) {
       throw new TeacherInvalidInputError('activity is not available');
     }
+    if (value === 'TEST' && this.deps.testEnabled === false) {
+      throw new TeacherInvalidInputError('activity is not available');
+    }
     return value as AssignmentActivityKind;
+  }
+
+  /** M7: validate Test settings at assignment time; stored frozen on the assignment. */
+  private optionalTestConfig(
+    value: unknown,
+    activity: AssignmentActivityKind,
+  ): Record<string, unknown> | null {
+    if (activity !== 'TEST') {
+      if (value !== undefined && value !== null) {
+        throw new TeacherInvalidInputError('testConfig is invalid');
+      }
+      return null;
+    }
+    try {
+      return { ...parseTestConfig(value ?? {}) };
+    } catch (error) {
+      if (error instanceof TestConfigError) throw new TeacherInvalidInputError(error.message);
+      throw error;
+    }
   }
 
   private optionalRepeat(value: unknown, activity: AssignmentActivityKind): boolean {

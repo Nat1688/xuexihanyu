@@ -11,7 +11,7 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   (`codex/dict-import-compatibility` worktree, 94 uncommitted changes) and commit `7572b9e` — preserved, not
   applied. Any new migration must be ordered after `20261126100000` and verified compatible with it.
 - **Process:** GitHub Spec Kit (`.specify/`, constitution derived from `AGENTS.md`), one `specs/NNN-*` contract per milestone.
-- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 ✅ · M4 ✅ · M5 ✅ · M6 ✅ · M7 · M8 · M9 (M10 out of scope). Learn and mastery v2
+- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 ✅ · M4 ✅ · M5 ✅ · M6 ✅ · M7 ✅ · M8 · M9 (M10 out of scope). Learn and mastery v2
   stay disabled in production until staging/operational acceptance; production mastery rebuild not authorized.
 - **M1 (done):** behaviour-preserving `SubmissionPipeline` extraction (`specs/001-m1-submission-pipeline/`).
   API 840/840 (M0 831 + 9 new), Web 131/131, integration 74/74 (0 skipped) on isolated PostgreSQL 17.11,
@@ -48,6 +48,11 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   completion (LESSON unchanged); teacher LEARN + repeat + bulk class assignment; student Learn from the
   assignment; Vietnamese Learn screen. Real-browser harness `learn-realstack.cjs` 5/5. Fixed duplicate
   concurrent starts. API 948/948, Web 137/137, integration 102/102 (17 suites).
+- **M7 (done):** configurable Test (`specs/009-m7-configurable-test/`). Migration 18 (answer policy, drafts,
+  finalize token); per-question grading policy (tone-sensitive pinyin, numeric input, diacritics, explicit
+  traditional, accepted answers); drafts, whole-test submit with one token, recovery, auto-finalize on expiry,
+  derived score; blanks = wrong without evidence; teacher TEST assignments with frozen config; Vietnamese Test
+  UI. Behind `TEST_ENABLED` (+ evidence v2). API 966/966, Web 141/141, integration 108/108, browser 8/8.
 - **Browser harness baseline:** of 12 synthetic-API harnesses, 5 pass and 6 fail identically on pristine
   `37a5a4a` (pre-existing drift vs the current UI); learning-tools is flaky on both. The 3 realstack harnesses
   are pending for M9.

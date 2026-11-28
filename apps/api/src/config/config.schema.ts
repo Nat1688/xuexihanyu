@@ -114,6 +114,8 @@ export const serverConfigSchema = z
     LEARN_ENABLED: z.enum(['true', 'false']).optional(),
     // M5: mastery rule version to DERIVE at. Optional; absent = '1' (CP-04 rule).
     MASTERY_RULE_VERSION: z.enum(['1', '2']).optional(),
+    // M7: configurable Test. Optional; absent = disabled (production default).
+    TEST_ENABLED: z.enum(['true', 'false']).optional(),
   })
   .strict();
 

@@ -67,3 +67,72 @@ export const studyApi = {
       { submissionToken, answer },
     ),
 };
+
+/** M7 — configurable Test. */
+export interface TestConfig {
+  version: 1;
+  gradingPolicyVersion: 1;
+  questionCount: number;
+  formats: Array<'MULTIPLE_CHOICE' | 'TYPING'>;
+  typingMode: 'VI_TO_ZH' | 'ZH_TO_PINYIN';
+  script: 'SIMPLIFIED_ONLY' | 'ACCEPT_TRADITIONAL';
+}
+
+export interface TestQuestion {
+  questionId: string;
+  position: number;
+  mode: string;
+  format: 'MULTIPLE_CHOICE' | 'TYPING' | string;
+  prompt: string;
+  options: string[] | null;
+  draft: string | null;
+}
+
+export interface TestScore {
+  totalQuestions: number;
+  answered: number;
+  correct: number;
+  points: number;
+  maxPoints: number;
+  percent: number | null;
+}
+
+export interface TestResultQuestion {
+  questionId: string;
+  position: number;
+  prompt: string;
+  format: string;
+  submitted: string;
+  expected: string;
+  correct: boolean;
+  feedback: 'CORRECT' | 'INCORRECT' | 'UNANSWERED' | string;
+}
+
+export interface TestView {
+  sessionId: string;
+  lessonId: string;
+  assignmentId: string | null;
+  kind: 'TEST';
+  status: 'ACTIVE' | 'FINALIZING' | 'FINALIZED' | string;
+  expiresAt: string;
+  config: TestConfig;
+  questions: TestQuestion[];
+  result: { score: TestScore; questions: TestResultQuestion[] } | null;
+}
+
+export const testApi = {
+  start: (lessonId: string, assignmentId?: string | null) =>
+    request<TestView>('POST', '/student/study/tests', {
+      lessonId,
+      ...(assignmentId ? { assignmentId } : {}),
+    }),
+  get: (sessionId: string) => request<TestView>('GET', `/student/study/tests/${seg(sessionId)}`),
+  draft: (sessionId: string, questionId: string, answer: string | null) =>
+    request<{ saved: boolean }>(
+      'POST',
+      `/student/study/tests/${seg(sessionId)}/questions/${seg(questionId)}/draft`,
+      { answer },
+    ),
+  submit: (sessionId: string, submissionToken: string) =>
+    request<TestView>('POST', `/student/study/tests/${seg(sessionId)}/submit`, { submissionToken }),
+};

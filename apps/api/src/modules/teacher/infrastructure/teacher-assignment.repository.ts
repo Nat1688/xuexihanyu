@@ -131,6 +131,7 @@ export class PrismaTeacherAssignmentRepository implements AssignmentRepository {
           createdAt: input.createdAt,
           activityKind: input.activityKind ?? 'LESSON',
           cycle: input.cycle ?? 1,
+          ...(input.activityConfig ? { activityConfig: input.activityConfig as never } : {}),
         },
         select: ASSIGNMENT_SELECT,
       });

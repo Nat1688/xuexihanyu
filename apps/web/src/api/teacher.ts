@@ -14,6 +14,14 @@ export interface RosterStudent {
   displayName: string | null;
   enrolledAt: string;
 }
+/** M7: teacher-chosen Test settings (validated again by the server). */
+export interface TestSettings {
+  questionCount: number;
+  formats: Array<'MULTIPLE_CHOICE' | 'TYPING'>;
+  typingMode: 'VI_TO_ZH' | 'ZH_TO_PINYIN';
+  script: 'SIMPLIFIED_ONLY' | 'ACCEPT_TRADITIONAL';
+}
+
 /** M6: what an assignment asks the student to do. */
 export type AssignmentActivity = 'LESSON' | 'LEARN' | 'TEST';
 
@@ -101,7 +109,7 @@ export const teacherApi = {
     studentId: string,
     lessonId: string,
     dueAt: string | null,
-    options?: { activity?: AssignmentActivity; repeat?: boolean },
+    options?: { activity?: AssignmentActivity; repeat?: boolean; testConfig?: TestSettings },
   ) =>
     request<Assignment>('POST', `${classPath(classId)}/assignments`, {
       studentId,
@@ -109,6 +117,9 @@ export const teacherApi = {
       dueAt,
       ...(options?.activity && options.activity !== 'LESSON' ? { activity: options.activity } : {}),
       ...(options?.repeat ? { repeat: true } : {}),
+      ...(options?.activity === 'TEST' && options.testConfig
+        ? { testConfig: options.testConfig }
+        : {}),
     }),
   /** M6: one lesson + activity for several enrolled students in one request. */
   bulkAssign: (
@@ -118,6 +129,7 @@ export const teacherApi = {
       dueAt: string | null;
       activity: AssignmentActivity;
       repeat?: boolean;
+      testConfig?: TestSettings;
       studentIds?: string[];
     },
   ) =>

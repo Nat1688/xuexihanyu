@@ -61,6 +61,8 @@ export interface StudyAssignment {
   readonly assignmentPublicId: string;
   readonly lessonPublicId: string;
   readonly activityKind: 'LESSON' | 'LEARN' | 'TEST';
+  /** M7: teacher-defined activity configuration (Test settings), if any. */
+  readonly activityConfig: Prisma.JsonValue | null;
 }
 
 export interface StudyQuestion {
@@ -77,7 +79,7 @@ export class StudyVersionConflict extends Error {
   }
 }
 
-const STUDY_SELECT = {
+export const STUDY_SELECT = {
   publicId: true,
   kind: true,
   status: true,
@@ -96,7 +98,7 @@ const STUDY_SELECT = {
 
 type StudyRow = Prisma.StudySessionGetPayload<{ select: typeof STUDY_SELECT }>;
 
-function toRecord(row: StudyRow): StudySessionRecord {
+export function toRecord(row: StudyRow): StudySessionRecord {
   const snapshot = Array.isArray(row.itemSnapshot)
     ? row.itemSnapshot.filter((id): id is string => typeof id === 'string')
     : [];
@@ -250,13 +252,19 @@ export class PrismaStudySessionRepository {
         class: { enrollments: { some: { student: { publicId: actorPublicId } } } },
         lesson: { visibility: 'PUBLISHED' },
       },
-      select: { publicId: true, activityKind: true, lesson: { select: { publicId: true } } },
+      select: {
+        publicId: true,
+        activityKind: true,
+        activityConfig: true,
+        lesson: { select: { publicId: true } },
+      },
     });
     return row
       ? {
           assignmentPublicId: row.publicId,
           lessonPublicId: row.lesson.publicId,
           activityKind: row.activityKind,
+          activityConfig: row.activityConfig,
         }
       : null;
   }

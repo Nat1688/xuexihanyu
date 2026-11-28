@@ -35,7 +35,10 @@ export interface AssignmentCompletion {
   completed: boolean;
 }
 
-type CompletionDb = Pick<PrismaClient, 'lessonLearningItem' | 'learningEvent' | 'studySession'>;
+type CompletionDb = Pick<
+  PrismaClient,
+  'lessonLearningItem' | 'learningEvent' | 'studySession' | 'answerSession'
+>;
 
 const TERMINAL_OK: Readonly<Record<'LEARN' | 'TEST', string>> = {
   LEARN: 'COMPLETED',
@@ -69,6 +72,7 @@ export async function readAssignmentCompletions(
       },
       orderBy: [{ createdAt: 'asc' }, { publicId: 'asc' }],
       select: {
+        id: true,
         kind: true,
         status: true,
         state: true,
@@ -77,6 +81,22 @@ export async function readAssignmentCompletions(
         assignment: { select: { publicId: true } },
       },
     });
+    // M7: a finalized Test reports correct / issued questions from its stored submissions.
+    const finalizedTests = sessions.filter((s) => s.kind === 'TEST' && s.status === 'FINALIZED');
+    const testScores = new Map<string, { total: number; correct: number }>();
+    if (finalizedTests.length) {
+      const questions = await db.answerSession.findMany({
+        where: { studySessionId: { in: finalizedTests.map((s) => s.id) } },
+        select: { studySessionId: true, submissions: { select: { correct: true }, take: 1 } },
+      });
+      for (const q of questions) {
+        const key = q.studySessionId as string;
+        const score = testScores.get(key) ?? { total: 0, correct: 0 };
+        score.total += 1;
+        if (q.submissions[0]?.correct) score.correct += 1;
+        testScores.set(key, score);
+      }
+    }
     for (const r of batch) {
       const kind = r.activityKind as 'LEARN' | 'TEST';
       const own = sessions.filter(
@@ -97,6 +117,11 @@ export async function readAssignmentCompletions(
         } catch {
           total = Array.isArray(best.itemSnapshot) ? best.itemSnapshot.length : 0;
         }
+      }
+      if (done && kind === 'TEST') {
+        const score = testScores.get(done.id);
+        total = score?.total ?? 0;
+        correct = score?.correct ?? 0;
       }
       result.set(r.assignmentPublicId, { total, correct, completed: Boolean(done) });
     }

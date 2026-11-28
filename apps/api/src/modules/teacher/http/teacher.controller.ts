@@ -248,6 +248,7 @@ export class TeacherController {
           dueAt?: unknown;
           activity?: unknown;
           repeat?: unknown;
+          testConfig?: unknown;
         }
       | undefined,
   ): Promise<Record<string, unknown>> {
@@ -269,6 +270,7 @@ export class TeacherController {
           dueAt?: unknown;
           activity?: unknown;
           repeat?: unknown;
+          testConfig?: unknown;
           studentIds?: unknown;
         }
       | undefined,

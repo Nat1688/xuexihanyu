@@ -117,6 +117,8 @@ export interface NewAssignment {
   readonly activityKind?: AssignmentActivityKind;
   /** M6: absent = 1. */
   readonly cycle?: number;
+  /** M7: validated Test configuration (TEST only). */
+  readonly activityConfig?: Record<string, unknown> | null;
 }
 
 export interface AssignableLesson {

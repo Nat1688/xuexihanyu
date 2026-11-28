@@ -24,8 +24,11 @@ import { SubmissionPipeline } from '../student/application/submission-pipeline';
 import { StudentModule, evidenceSchemaVersionFrom } from '../student/student.module';
 import { STUDENT_CONTENT_READER, STUDENT_SESSION_REPOSITORY } from '../student/student.tokens';
 import { StudySessionService } from './application/study-session.service';
+import { TestSessionService } from './application/test-session.service';
 import { StudyController } from './http/study.controller';
+import { TestController } from './http/test.controller';
 import { PrismaStudySessionRepository } from './infrastructure/prisma-study-session.repository';
+import { PrismaTestSessionRepository } from './infrastructure/prisma-test-session.repository';
 
 @Module({
   imports: [
@@ -36,9 +39,47 @@ import { PrismaStudySessionRepository } from './infrastructure/prisma-study-sess
     LearningEventsModule,
     MasteryModule,
   ],
-  controllers: [StudyController],
+  controllers: [StudyController, TestController],
   providers: [
     PrismaStudySessionRepository,
+    PrismaTestSessionRepository,
+    {
+      // M7: configurable Test over the same content, question and evidence pipeline.
+      provide: TestSessionService,
+      inject: [
+        PrismaTestSessionRepository,
+        PrismaStudySessionRepository,
+        STUDENT_CONTENT_READER,
+        STUDENT_SESSION_REPOSITORY,
+        ExerciseService,
+        LearningEventService,
+        MasteryService,
+        { token: SERVER_CONFIG, optional: true },
+      ],
+      useFactory: (
+        tests: PrismaTestSessionRepository,
+        studies: PrismaStudySessionRepository,
+        content: StudentContentReader,
+        answers: AnswerSessionRepository,
+        exercises: ExerciseService,
+        events: LearningEventService,
+        mastery: MasteryService,
+        config?: Readonly<ServerConfig>,
+      ) =>
+        new TestSessionService({
+          tests,
+          studies,
+          content,
+          exercises,
+          answers,
+          pipeline: new SubmissionPipeline({
+            sessions: answers,
+            events,
+            mastery,
+            evidenceSchemaVersion: evidenceSchemaVersionFrom(config),
+          }),
+        }),
+    },
     {
       provide: StudySessionService,
       inject: [

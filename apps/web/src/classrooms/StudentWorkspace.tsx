@@ -3,6 +3,7 @@ import { CourseAdmissions } from '../admissions/CourseAdmissions';
 import { PublishedLesson } from '../curriculum/Lesson';
 import type { ClassAssignment } from '../api/classrooms';
 import { LearnSession } from '../study/LearnSession';
+import { TestSession } from '../study/TestSession';
 import { useEffect, useState } from 'react';
 import { ApiError, studentApi, type ResultView, type ExerciseView } from '../api/client';
 import { classroomApi, classroomError } from '../api/classrooms';
@@ -233,6 +234,7 @@ function StudentSection({
   const progress = useResource(classroomApi.progress, onExpired);
   const [reading, setReading] = useState<ClassAssignment | null>(null);
   const [learning, setLearning] = useState<ClassAssignment | null>(null);
+  const [testing, setTesting] = useState<ClassAssignment | null>(null);
   useEffect(() => {
     if (tab !== 'assignments' || assignments.state.status !== 'ready' || !resumeKey) return;
     const id = stored(resumeKey);
@@ -279,6 +281,19 @@ function StudentSection({
           Thử lại
         </button>
       </div>
+    );
+  if (testing)
+    return (
+      <TestSession
+        lessonId={testing.lessonId}
+        lessonTitle={testing.lessonTitle}
+        assignmentId={testing.assignmentId}
+        onExpired={onExpired}
+        onExit={() => {
+          setTesting(null);
+          assignments.refresh();
+        }}
+      />
     );
   if (learning)
     return (
@@ -396,15 +411,23 @@ function StudentSection({
               <article className="tw-panel" key={row.assignmentId}>
                 <h3>{row.lessonTitle}</h3>
                 <p className="clp-muted">
-                  {row.activity === 'LEARN' ? 'Học thích ứng (Learn)' : 'Luyện tập'}
+                  {row.activity === 'LEARN'
+                    ? 'Học thích ứng (Learn)'
+                    : row.activity === 'TEST'
+                      ? 'Bài kiểm tra'
+                      : 'Luyện tập'}
                   {row.cycle && row.cycle > 1 ? ` · Lần giao ${row.cycle}` : ''}
                 </p>
                 {row.completion ? (
                   <p>
                     {row.completion.completed ? 'Đã hoàn thành' : 'Chưa hoàn thành'} ·{' '}
-                    {row.activity === 'LEARN'
-                      ? `${row.completion.correct}/${row.completion.total} mục đã thuộc`
-                      : `${row.completion.correct}/${row.completion.total} mục luyện tập đã trả lời đúng`}
+                    {row.activity === 'TEST'
+                      ? row.completion.completed
+                        ? `Đúng ${row.completion.correct}/${row.completion.total} câu`
+                        : 'Chưa nộp bài'
+                      : row.activity === 'LEARN'
+                        ? `${row.completion.correct}/${row.completion.total} mục đã thuộc`
+                        : `${row.completion.correct}/${row.completion.total} mục luyện tập đã trả lời đúng`}
                   </p>
                 ) : null}
                 <p>
@@ -420,7 +443,11 @@ function StudentSection({
                 >
                   Mở bài học
                 </button>
-                {row.activity === 'LEARN' ? (
+                {row.activity === 'TEST' ? (
+                  <button className="clp-button" disabled={busy} onClick={() => setTesting(row)}>
+                    {row.completion?.completed ? 'Xem kết quả kiểm tra' : 'Làm bài kiểm tra'}
+                  </button>
+                ) : row.activity === 'LEARN' ? (
                   <button className="clp-button" disabled={busy} onClick={() => setLearning(row)}>
                     {row.completion?.completed ? 'Học lại với Learn' : 'Bắt đầu Learn'}
                   </button>

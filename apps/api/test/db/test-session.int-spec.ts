@@ -1,0 +1,509 @@
+/**
+ * M7 — configurable Test against REAL PostgreSQL 17 (`clp_test`).
+ *
+ * Research 05 Part A (A-1…A-8) and Part B, 08 Part B/C:
+ *   - no key, expected answer or verdict before FINALIZED;
+ *   - legacy and Learn endpoints refuse Test questions (uniform 404, nothing written);
+ *   - drafts only while ACTIVE; whole-test submit with ONE effective token;
+ *   - unanswered = incorrect with no evidence; answered = ASSESSMENT/TEST evidence;
+ *   - recovery with the same token; regrading from the snapshot reproduces the result;
+ *   - expiry finalizes with drafts; TEST assignment uses the teacher's configuration.
+ */
+import { randomUUID } from 'node:crypto';
+import { PrismaClient } from '@prisma/client';
+
+import { classifyUrl } from '../../../../scripts/db/db-url.cjs';
+import { getUrl } from '../../../../scripts/db/env.cjs';
+import { CourseAccessService } from '../../src/modules/admissions/course-access.service';
+import {
+  evaluateWithPolicy,
+  parseAnswerPolicy,
+  questionFieldOf,
+  type ExerciseInstance,
+} from '../../src/modules/exercise/domain';
+import { ExerciseService } from '../../src/modules/exercise/application/exercise-service';
+import { PrismaExerciseContentReader } from '../../src/modules/exercise/infrastructure/prisma-exercise-content.reader';
+import { PrismaService } from '../../src/modules/foundation/prisma.service';
+import { LearningEventService } from '../../src/modules/learning-events/application/learning-event-service';
+import { PrismaLearningEventRepository } from '../../src/modules/learning-events/infrastructure/prisma-learning-event.repository';
+import { MasteryService } from '../../src/modules/mastery/application/mastery-service';
+import { PrismaMasteryDerivationLock } from '../../src/modules/mastery/infrastructure/prisma-mastery-derivation.lock';
+import { PrismaMasteryEventReader } from '../../src/modules/mastery/infrastructure/prisma-mastery-event.reader';
+import { PrismaMasteryProjectionRepository } from '../../src/modules/mastery/infrastructure/prisma-mastery-projection.repository';
+import { SubmissionPipeline } from '../../src/modules/student/application/submission-pipeline';
+import { StudentService } from '../../src/modules/student/application/student-service';
+import {
+  StudentAlreadyAnsweredError,
+  StudentInvalidAnswerError,
+  StudentSessionExpiredError,
+  StudentSessionNotFoundError,
+} from '../../src/modules/student/domain';
+import { PrismaAnswerSessionRepository } from '../../src/modules/student/infrastructure/prisma-answer-session.repository';
+import { PrismaStudentContentReader } from '../../src/modules/student/infrastructure/prisma-student-content.reader';
+import { PrismaStudentProgressReader } from '../../src/modules/student/infrastructure/prisma-student-progress.reader';
+import { StudySessionService } from '../../src/modules/study/application/study-session.service';
+import { TestSessionService } from '../../src/modules/study/application/test-session.service';
+import { PrismaStudySessionRepository } from '../../src/modules/study/infrastructure/prisma-study-session.repository';
+import { PrismaTestSessionRepository } from '../../src/modules/study/infrastructure/prisma-test-session.repository';
+import { TeacherService } from '../../src/modules/teacher/application/teacher-service';
+import {
+  PrismaTeacherAssignmentRepository,
+  PrismaTeacherClassRepository,
+  PrismaTeacherEnrollmentRepository,
+  PrismaTeacherEvidenceReader,
+  PrismaTeacherNoteRepository,
+} from '../../src/modules/teacher/infrastructure';
+
+const TEST_URL = getUrl('test');
+const target = TEST_URL ? classifyUrl(TEST_URL) : null;
+const RUNNABLE = Boolean(target && target.database === 'clp_test' && target.isLocal);
+const describeDb = RUNNABLE ? describe : describe.skip;
+const NOW = new Date('2026-11-28T09:00:00.000Z');
+const VOCAB: Array<[string, string | null, string]> = [
+  ['你好', null, 'xin chào'],
+  ['谢谢', '謝謝', 'cảm ơn'],
+  ['学生', '學生', 'học sinh'],
+  ['老师', '老師', 'giáo viên'],
+];
+type Actor = { publicId: string; roles: readonly ['STUDENT'] };
+
+describeDb('M7 configurable Test (PostgreSQL 17)', () => {
+  const prisma = new PrismaClient({ datasources: { db: { url: TEST_URL } } });
+  const db = prisma as unknown as PrismaService;
+  const answers = new PrismaAnswerSessionRepository(db);
+  const events = new LearningEventService({ repository: new PrismaLearningEventRepository(db) });
+  const mastery = new MasteryService({
+    events: new PrismaMasteryEventReader(db),
+    projections: new PrismaMasteryProjectionRepository(db),
+    lock: new PrismaMasteryDerivationLock(db),
+    ruleVersion: 2,
+  });
+  const content = new PrismaStudentContentReader(db, new CourseAccessService(db));
+  const exercises = new ExerciseService({ content: new PrismaExerciseContentReader(db) });
+  const studies = new PrismaStudySessionRepository(db);
+  const testRepo = new PrismaTestSessionRepository(db);
+  const pipeline = new SubmissionPipeline({
+    sessions: answers,
+    events,
+    mastery,
+    evidenceSchemaVersion: 2,
+  });
+  const tests = new TestSessionService({
+    tests: testRepo,
+    studies,
+    content,
+    exercises,
+    answers,
+    pipeline,
+  });
+  const learn = new StudySessionService({ studies, content, exercises, answers, pipeline });
+  const legacy = new StudentService({
+    content,
+    progress: new PrismaStudentProgressReader(db),
+    sessions: answers,
+    exercises,
+    events,
+    mastery,
+  });
+  const teacherService = new TeacherService({
+    classes: new PrismaTeacherClassRepository(db),
+    enrollments: new PrismaTeacherEnrollmentRepository(db),
+    assignments: new PrismaTeacherAssignmentRepository(db),
+    evidence: new PrismaTeacherEvidenceReader(db),
+    notes: new PrismaTeacherNoteRepository(db),
+  });
+
+  const userIds: string[] = [];
+  const courseIds: string[] = [];
+  const itemIds: string[] = [];
+  const tag = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const token = () => `tok-${randomUUID()}`;
+
+  async function fixture() {
+    const s = tag();
+    const teacherRow = await prisma.user.create({
+      data: { login: `m7t-${s}`, loginNormalized: `m7t-${s}`, state: 'ACTIVE' },
+    });
+    userIds.push(teacherRow.id);
+    const course = await prisma.course.create({
+      data: { slug: `m7-${s}`, title: 'M7', authorId: teacherRow.id, visibility: 'PUBLISHED' },
+    });
+    courseIds.push(course.id);
+    const klass = await prisma.teachingClass.create({
+      data: { ownerId: teacherRow.id, title: 'Lớp M7' },
+    });
+    const students: Array<{ row: { id: string; publicId: string }; actor: Actor }> = [];
+    for (let i = 0; i < 2; i++) {
+      const st = await prisma.user.create({
+        data: {
+          login: `m7s${i}-${s}`,
+          loginNormalized: `m7s${i}-${s}`,
+          state: 'ACTIVE',
+          roles: { create: { role: 'STUDENT' } },
+        },
+      });
+      userIds.push(st.id);
+      await prisma.classEnrollment.create({ data: { classId: klass.id, studentId: st.id } });
+      await prisma.courseApplication.create({
+        data: {
+          studentId: st.id,
+          courseId: course.id,
+          status: 'APPROVED',
+          decidedAt: NOW,
+          reviewerId: teacherRow.id,
+          classId: klass.id,
+        },
+      });
+      students.push({ row: st, actor: { publicId: st.publicId, roles: ['STUDENT'] } });
+    }
+    const unit = await prisma.unit.create({
+      data: { slug: 'u', title: 'U', courseId: course.id, visibility: 'PUBLISHED' },
+    });
+    const lesson = await prisma.lesson.create({
+      data: { slug: 'l', title: 'Bài M7', unitId: unit.id, visibility: 'PUBLISHED' },
+    });
+    for (const [position, [simplified, traditional, meaning]] of VOCAB.entries()) {
+      const item = await prisma.learningItem.create({
+        data: {
+          kind: 'VOCABULARY',
+          simplified,
+          traditional,
+          pinyin: 'pin',
+          meaning,
+          authorId: teacherRow.id,
+          reference: position === 0 ? { acceptedAnswers: ['妳好'] } : undefined,
+        },
+      });
+      itemIds.push(item.id);
+      await prisma.lessonLearningItem.create({
+        data: { lessonId: lesson.id, learningItemId: item.id, position },
+      });
+    }
+    return {
+      teacher: { publicId: teacherRow.publicId, roles: ['TEACHER'] as const },
+      klass,
+      lesson,
+      students,
+    };
+  }
+
+  async function keyOf(questionPublicId: string): Promise<string> {
+    return (await prisma.answerSession.findUniqueOrThrow({ where: { publicId: questionPublicId } }))
+      .answerKey;
+  }
+
+  afterAll(async () => {
+    await prisma.masteryProjection.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.answerSubmission.deleteMany({
+      where: { exerciseSession: { actorId: { in: userIds } } },
+    });
+    await prisma.answerSession.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.studySession.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.learningEvent.deleteMany({ where: { actorId: { in: userIds } } });
+    await prisma.courseApplication.deleteMany({ where: { studentId: { in: userIds } } });
+    await prisma.lessonAssignment.deleteMany({ where: { studentId: { in: userIds } } });
+    await prisma.course.deleteMany({ where: { id: { in: courseIds } } });
+    await prisma.teachingClass.deleteMany({ where: { ownerId: { in: userIds } } });
+    await prisma.learningItem.deleteMany({ where: { id: { in: itemIds } } });
+    await prisma.userRoleAssignment.deleteMany({ where: { userId: { in: userIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: userIds } } });
+    await prisma.$disconnect();
+  });
+
+  it('issues every question up front with no key; concurrent starts converge on one Test', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const started = await Promise.all(
+      Array.from({ length: 5 }, () => tests.startTest(a.actor, lesson.publicId, NOW)),
+    );
+    expect(new Set(started.map((t) => t.sessionPublicId)).size).toBe(1);
+    const view = started[0];
+    expect(view.status).toBe('ACTIVE');
+    expect(view.result).toBeNull();
+    expect(view.questions).toHaveLength(4);
+    expect(view.questions.map((q) => q.format)).toEqual([
+      'MULTIPLE_CHOICE',
+      'TYPING',
+      'MULTIPLE_CHOICE',
+      'TYPING',
+    ]);
+    const json = JSON.stringify(view);
+    for (const forbidden of ['answerKey', 'expected', 'correct', 'answerPolicy'])
+      expect(json).not.toContain(forbidden);
+    const rows = await prisma.answerSession.findMany({
+      where: { studySession: { publicId: view.sessionPublicId } },
+    });
+    expect(rows.every((r) => r.answerPolicy !== null)).toBe(true);
+  });
+
+  it('A-1/A-2/A-3: legacy, Learn and cross-actor access to Test questions is a uniform 404 with nothing written', async () => {
+    const { lesson, students } = await fixture();
+    const [a, b] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW);
+    const qid = view.questions[0].questionPublicId;
+    const key = await keyOf(qid);
+    await expect(legacy.getExercise(a.actor as never, qid, NOW)).rejects.toBeInstanceOf(
+      StudentSessionNotFoundError,
+    );
+    await expect(
+      legacy.submitAnswer(a.actor as never, qid, token(), key, NOW),
+    ).rejects.toBeInstanceOf(StudentSessionNotFoundError);
+    await expect(legacy.getResult(a.actor as never, qid, NOW)).rejects.toBeInstanceOf(
+      StudentSessionNotFoundError,
+    );
+    await expect(learn.next(a.actor, view.sessionPublicId, NOW)).rejects.toBeInstanceOf(
+      StudentSessionNotFoundError,
+    );
+    await expect(
+      learn.answer(a.actor, view.sessionPublicId, qid, token(), key, NOW),
+    ).rejects.toBeInstanceOf(StudentSessionNotFoundError);
+    await expect(tests.getTest(b.actor, view.sessionPublicId, NOW)).rejects.toBeInstanceOf(
+      StudentSessionNotFoundError,
+    );
+    await expect(
+      tests.saveDraft(b.actor, view.sessionPublicId, qid, key, NOW),
+    ).rejects.toBeInstanceOf(StudentSessionNotFoundError);
+    await expect(tests.submit(b.actor, view.sessionPublicId, token(), NOW)).rejects.toBeInstanceOf(
+      StudentSessionNotFoundError,
+    );
+    expect(
+      await prisma.answerSubmission.count({ where: { exerciseSession: { actorId: a.row.id } } }),
+    ).toBe(0);
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(0);
+  });
+
+  it('A-4…A-7 + B: drafts, whole-test submit, one effective token, derived score, no evidence for blanks', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW);
+    const [q0, q1, q2] = view.questions;
+    await expect(
+      tests.saveDraft(a.actor, view.sessionPublicId, q0.questionPublicId, 'không có', NOW),
+    ).rejects.toBeInstanceOf(StudentInvalidAnswerError);
+    await tests.saveDraft(
+      a.actor,
+      view.sessionPublicId,
+      q0.questionPublicId,
+      await keyOf(q0.questionPublicId),
+      NOW,
+    );
+    await tests.saveDraft(a.actor, view.sessionPublicId, q1.questionPublicId, 'sai', NOW);
+    await tests.saveDraft(
+      a.actor,
+      view.sessionPublicId,
+      q2.questionPublicId,
+      await keyOf(q2.questionPublicId),
+      NOW,
+    );
+    // q3 stays blank.
+    const resumed = await tests.getTest(a.actor, view.sessionPublicId, NOW);
+    expect(resumed.questions[1].draft).toBe('sai');
+    expect(
+      await prisma.answerSubmission.count({ where: { exerciseSession: { actorId: a.row.id } } }),
+    ).toBe(0);
+
+    const t1 = token();
+    const t2 = token();
+    const outcomes = await Promise.allSettled([
+      tests.submit(a.actor, view.sessionPublicId, t1, NOW),
+      tests.submit(a.actor, view.sessionPublicId, t2, NOW),
+    ]);
+    const won = outcomes.filter((o) => o.status === 'fulfilled');
+    const lost = outcomes.filter((o) => o.status === 'rejected') as PromiseRejectedResult[];
+    expect(won).toHaveLength(1);
+    expect(lost[0].reason).toBeInstanceOf(StudentAlreadyAnsweredError);
+    const winner = (
+      await prisma.studySession.findFirstOrThrow({ where: { publicId: view.sessionPublicId } })
+    ).finalizeToken!;
+
+    const final = await tests.submit(a.actor, view.sessionPublicId, winner, NOW); // replay
+    expect(final.status).toBe('FINALIZED');
+    expect(final.result?.score).toEqual({
+      totalQuestions: 4,
+      answered: 3,
+      correct: 2,
+      points: 2,
+      maxPoints: 4,
+      percent: 50,
+    });
+    expect(final.result?.questions[3]).toMatchObject({
+      feedback: 'UNANSWERED',
+      correct: false,
+      submitted: '',
+    });
+    await expect(tests.submit(a.actor, view.sessionPublicId, token(), NOW)).rejects.toBeInstanceOf(
+      StudentAlreadyAnsweredError,
+    );
+    await expect(
+      tests.saveDraft(a.actor, view.sessionPublicId, q1.questionPublicId, 'đổi', NOW),
+    ).rejects.toBeInstanceOf(StudentSessionExpiredError);
+
+    const evidence = await prisma.learningEvent.findMany({ where: { actorId: a.row.id } });
+    expect(evidence).toHaveLength(3); // the blank question produced none
+    for (const e of evidence)
+      expect(e.metadata).toMatchObject({
+        context: 'ASSESSMENT',
+        activity: 'TEST',
+        studySessionRef: view.sessionPublicId,
+      });
+    expect(
+      await prisma.answerSubmission.count({ where: { exerciseSession: { actorId: a.row.id } } }),
+    ).toBe(4);
+
+    // Regrading from the frozen snapshot reproduces every stored verdict.
+    const rows = await prisma.answerSession.findMany({
+      where: { studySession: { publicId: view.sessionPublicId } },
+      include: { submissions: true },
+    });
+    for (const row of rows) {
+      const sub = row.submissions[0];
+      if (sub.feedback === 'UNANSWERED') continue;
+      const instance: ExerciseInstance = {
+        definition: {
+          learningItemPublicId: 'x',
+          mode: row.mode as never,
+          format: row.format as never,
+        },
+        learningItemPublicId: 'x',
+        mode: row.mode as never,
+        format: row.format as never,
+        questionField: questionFieldOf(row.mode as never),
+        prompt: row.prompt,
+        options: row.options as string[] | null,
+        answer: row.answerKey,
+      };
+      expect(
+        evaluateWithPolicy(instance, parseAnswerPolicy(row.answerPolicy), sub.submittedAnswer)
+          .correct,
+      ).toBe(sub.correct);
+    }
+  });
+
+  it('A-8: an interrupted finalization resumes with the same token and completes exactly once', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW);
+    await tests.saveDraft(
+      a.actor,
+      view.sessionPublicId,
+      view.questions[0].questionPublicId,
+      await keyOf(view.questions[0].questionPublicId),
+      NOW,
+    );
+    const t = token();
+    // Step 1 only (simulated crash before grading).
+    expect((await testRepo.beginFinalize(view.sessionPublicId, a.row.publicId, t)).kind).toBe(
+      'STARTED',
+    );
+    const stuck = await tests.getTest(a.actor, view.sessionPublicId, NOW);
+    expect(stuck.status).toBe('FINALIZING');
+    expect(stuck.result).toBeNull();
+    await expect(
+      tests.saveDraft(a.actor, view.sessionPublicId, view.questions[1].questionPublicId, 'x', NOW),
+    ).rejects.toBeInstanceOf(StudentSessionExpiredError);
+    const done = await tests.submit(a.actor, view.sessionPublicId, t, NOW);
+    expect(done.status).toBe('FINALIZED');
+    expect(done.result?.score.correct).toBe(1);
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
+  });
+
+  it('expiry finalizes with the drafts as they are', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW);
+    const q = view.questions[0].questionPublicId;
+    await tests.saveDraft(a.actor, view.sessionPublicId, q, await keyOf(q), NOW);
+    const later = new Date(NOW.getTime() + 25 * 3_600_000);
+    await expect(
+      tests.saveDraft(a.actor, view.sessionPublicId, q, await keyOf(q), later),
+    ).rejects.toBeInstanceOf(StudentSessionExpiredError);
+    const expired = await tests.getTest(a.actor, view.sessionPublicId, later);
+    expect(expired.status).toBe('FINALIZED');
+    expect(expired.result?.score).toMatchObject({ totalQuestions: 4, answered: 1, correct: 1 });
+  });
+
+  it('TEST assignment: teacher configuration wins; Learn never completes it; completion carries the score', async () => {
+    const { teacher, klass, lesson, students } = await fixture();
+    const [a] = students;
+    const testA = await teacherService.createAssignment(
+      teacher,
+      klass.publicId,
+      {
+        studentId: a.row.publicId,
+        lessonId: lesson.publicId,
+        activity: 'TEST',
+        testConfig: { questionCount: 3, formats: ['TYPING'], script: 'ACCEPT_TRADITIONAL' },
+      },
+      NOW,
+    );
+    expect(testA).toMatchObject({ activity: 'TEST', cycle: 1 });
+    await expect(
+      teacherService.createAssignment(
+        teacher,
+        klass.publicId,
+        {
+          studentId: a.row.publicId,
+          lessonId: lesson.publicId,
+          activity: 'TEST',
+          testConfig: { questionCount: 99 },
+        },
+        NOW,
+      ),
+    ).rejects.toThrow();
+
+    // A completed free Learn session does not complete the Test assignment.
+    const l = await learn.startLearn(a.actor, lesson.publicId, NOW);
+    for (let i = 0; i < 12; i++) {
+      const next = await learn.next(a.actor, l.sessionPublicId, NOW);
+      if (next.done) break;
+      await learn.answer(
+        a.actor,
+        l.sessionPublicId,
+        next.question.questionPublicId,
+        token(),
+        await keyOf(next.question.questionPublicId),
+        NOW,
+      );
+    }
+    let rows = await teacherService.listAssignments(teacher, klass.publicId, a.row.publicId);
+    expect(rows.find((r) => r.id === testA.id)?.completion?.completed).toBe(false);
+
+    // The student's requested config is ignored for an assigned Test.
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW, testA.id, {
+      questionCount: 1,
+    });
+    expect(view.config).toMatchObject({
+      questionCount: 3,
+      formats: ['TYPING'],
+      script: 'ACCEPT_TRADITIONAL',
+    });
+    expect(view.questions).toHaveLength(3);
+    expect(view.questions.every((q) => q.format === 'TYPING')).toBe(true);
+    // Traditional accepted because the teacher chose ACCEPT_TRADITIONAL and the item has it.
+    for (const q of view.questions) {
+      const row = await prisma.answerSession.findUniqueOrThrow({
+        where: { publicId: q.questionPublicId },
+        include: { learningItem: true },
+      });
+      await tests.saveDraft(
+        a.actor,
+        view.sessionPublicId,
+        q.questionPublicId,
+        row.learningItem.traditional ?? row.answerKey,
+        NOW,
+      );
+    }
+    const done = await tests.submit(a.actor, view.sessionPublicId, token(), NOW);
+    expect(done.result?.score.correct).toBe(3);
+    rows = await teacherService.listAssignments(teacher, klass.publicId, a.row.publicId);
+    expect(rows.find((r) => r.id === testA.id)?.completion).toEqual({
+      total: 3,
+      correct: 3,
+      completed: true,
+    });
+    // Another student cannot start this assignment.
+    await expect(
+      tests.startTest(students[1].actor, lesson.publicId, NOW, testA.id),
+    ).rejects.toBeInstanceOf(StudentSessionNotFoundError);
+  });
+});

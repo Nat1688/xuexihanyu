@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
-import { teacherApi, type AssignmentActivity, type TeacherClass } from '../api/teacher';
+import {
+  teacherApi,
+  type AssignmentActivity,
+  type TeacherClass,
+  type TestSettings,
+} from '../api/teacher';
 import { teacherError } from './model';
 import { ResourceView } from './TeacherViews';
 import { useResource } from './useResource';
@@ -271,6 +276,13 @@ function LessonPicker({
   const [due, setDue] = useState('');
   const [activity, setActivity] = useState<AssignmentActivity>('LESSON');
   const [repeat, setRepeat] = useState(false);
+  const [testSettings, setTestSettings] = useState<TestSettings>({
+    questionCount: 20,
+    formats: ['MULTIPLE_CHOICE', 'TYPING'],
+    typingMode: 'VI_TO_ZH',
+    script: 'SIMPLIFIED_ONLY',
+  });
+  const testConfig = activity === 'TEST' ? testSettings : undefined;
   const mutation = useMutation(onExpired, onBusyChange);
   return (
     <ResourceView state={lessons.state} retry={lessons.refresh}>
@@ -307,6 +319,7 @@ function LessonPicker({
                         dueAt,
                         activity,
                         repeat,
+                        testConfig,
                         studentIds: studentId,
                       })
                     : Array.isArray(studentId)
@@ -314,6 +327,7 @@ function LessonPicker({
                       : teacherApi.assign(classId, studentId, lessonId, dueAt, {
                           activity,
                           repeat,
+                          testConfig,
                         }),
                 onSaved,
               );
@@ -352,8 +366,82 @@ function LessonPicker({
                   <option value="LEARN">
                     Học thích ứng Learn (hoàn thành khi xong một phiên Learn)
                   </option>
+                  <option value="TEST">Bài kiểm tra (hoàn thành khi nộp bài; có điểm)</option>
                 </select>
               </div>
+              {activity === 'TEST' ? (
+                <fieldset className="tw-fieldset" aria-label="Cấu hình bài kiểm tra">
+                  <div className="clp-field">
+                    <label htmlFor="test-count">Số câu (tối đa 50)</label>
+                    <input
+                      id="test-count"
+                      className="clp-input"
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={testSettings.questionCount}
+                      onChange={(event) =>
+                        setTestSettings((s) => ({
+                          ...s,
+                          questionCount: Math.max(1, Math.min(50, Number(event.target.value) || 1)),
+                        }))
+                      }
+                    />
+                  </div>
+                  <div className="clp-field">
+                    <label htmlFor="test-formats">Dạng câu hỏi</label>
+                    <select
+                      id="test-formats"
+                      className="clp-input"
+                      value={testSettings.formats.join(',')}
+                      onChange={(event) =>
+                        setTestSettings((s) => ({
+                          ...s,
+                          formats: event.target.value.split(',') as TestSettings['formats'],
+                        }))
+                      }
+                    >
+                      <option value="MULTIPLE_CHOICE,TYPING">Trắc nghiệm và gõ đáp án</option>
+                      <option value="MULTIPLE_CHOICE">Chỉ trắc nghiệm</option>
+                      <option value="TYPING">Chỉ gõ đáp án</option>
+                    </select>
+                  </div>
+                  {testSettings.formats.includes('TYPING') ? (
+                    <div className="clp-field">
+                      <label htmlFor="test-typing">Câu gõ đáp án</label>
+                      <select
+                        id="test-typing"
+                        className="clp-input"
+                        value={testSettings.typingMode}
+                        onChange={(event) =>
+                          setTestSettings((s) => ({
+                            ...s,
+                            typingMode: event.target.value as TestSettings['typingMode'],
+                          }))
+                        }
+                      >
+                        <option value="VI_TO_ZH">Gõ chữ Hán theo nghĩa tiếng Việt</option>
+                        <option value="ZH_TO_PINYIN">Gõ pinyin có thanh điệu</option>
+                      </select>
+                    </div>
+                  ) : null}
+                  <label className="clp-field">
+                    <span>
+                      <input
+                        type="checkbox"
+                        checked={testSettings.script === 'ACCEPT_TRADITIONAL'}
+                        onChange={(event) =>
+                          setTestSettings((s) => ({
+                            ...s,
+                            script: event.target.checked ? 'ACCEPT_TRADITIONAL' : 'SIMPLIFIED_ONLY',
+                          }))
+                        }
+                      />{' '}
+                      Chấp nhận chữ phồn thể (khi mục từ có dạng phồn thể)
+                    </span>
+                  </label>
+                </fieldset>
+              ) : null}
               {activity !== 'LESSON' ? (
                 <label className="clp-field">
                   <span>

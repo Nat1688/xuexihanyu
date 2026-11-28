@@ -51,3 +51,33 @@
 .learn__done {
   text-align: center;
 }
+
+.test__list {
+  display: grid;
+  gap: 1.25rem;
+  padding-left: 1.25rem;
+}
+
+.test__option--chosen {
+  outline: 2px solid #1565c0;
+}
+
+.test__score {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.test__item--ok {
+  border-left: 4px solid #2e7d32;
+  padding-left: 0.75rem;
+}
+
+.test__item--wrong {
+  border-left: 4px solid #c62828;
+  padding-left: 0.75rem;
+}
+
+.test__confirm {
+  display: grid;
+  gap: 0.5rem;
+}

@@ -265,7 +265,7 @@ describeDb('M6 activity-aware assignments (PostgreSQL 17)', () => {
       teacherService.createAssignment(teacher, klass.publicId, { ...base, repeat: true }, NOW),
     ).rejects.toBeInstanceOf(TeacherInvalidInputError);
     await expect(
-      teacherService.createAssignment(teacher, klass.publicId, { ...base, activity: 'TEST' }, NOW),
+      teacherService.createAssignment(teacher, klass.publicId, { ...base, activity: 'QUIZ' }, NOW),
     ).rejects.toBeInstanceOf(TeacherInvalidInputError);
     // The DB itself refuses a repeated LESSON assignment.
     await expect(

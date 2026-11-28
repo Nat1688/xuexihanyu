@@ -527,6 +527,11 @@ model AnswerSession {
   // legacy Today/assignment exercises, which keep their single-question contract.
   studySessionId String?            @map("study_session_id") @db.Uuid
   position       Int?
+  /// M7: per-question grading policy snapshotted at issue time (null = CP-02 grading).
+  answerPolicy   Json?              @map("answer_policy")
+  /// M7 (Test): the learner's current draft; frozen once the Test is submitted.
+  draftAnswer    String?            @map("draft_answer") @db.Text
+  draftUpdatedAt DateTime?          @map("draft_updated_at") @db.Timestamptz(6)
   expiresAt      DateTime           @map("expires_at") @db.Timestamptz(6)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -1010,27 +1015,30 @@ enum StudySessionStatus {
 }
 
 model StudySession {
-  id           String             @id @default(uuid()) @db.Uuid
-  publicId     String             @unique @default(uuid()) @map("public_id") @db.Uuid
-  actorId      String             @map("actor_id") @db.Uuid
-  lessonId     String             @map("lesson_id") @db.Uuid
-  assignmentId String?            @map("assignment_id") @db.Uuid
-  kind         StudySessionKind
-  status       StudySessionStatus @default(ACTIVE)
+  id            String             @id @default(uuid()) @db.Uuid
+  publicId      String             @unique @default(uuid()) @map("public_id") @db.Uuid
+  actorId       String             @map("actor_id") @db.Uuid
+  lessonId      String             @map("lesson_id") @db.Uuid
+  assignmentId  String?            @map("assignment_id") @db.Uuid
+  kind          StudySessionKind
+  status        StudySessionStatus @default(ACTIVE)
   /// Validated, bounded activity configuration (limits, formats, policy versions).
-  config       Json
+  config        Json
   /// Ordered learning-item public ids frozen at creation (≤ 50).
-  itemSnapshot Json               @map("item_snapshot")
+  itemSnapshot  Json               @map("item_snapshot")
   /// Deterministic seed for question issuance (distractors/ordering).
-  seed         String             @db.VarChar(80)
+  seed          String             @db.VarChar(80)
   /// Orchestration state (ids and counters only; never answer keys).
-  state        Json
+  state         Json
   /// Optimistic version, incremented on every state transition.
-  version      Int                @default(0)
-  expiresAt    DateTime           @map("expires_at") @db.Timestamptz(6)
-  completedAt  DateTime?          @map("completed_at") @db.Timestamptz(6)
-  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  version       Int                @default(0)
+  expiresAt     DateTime           @map("expires_at") @db.Timestamptz(6)
+  completedAt   DateTime?          @map("completed_at") @db.Timestamptz(6)
+  /// M7 (Test): the single effective submit token (compare-and-set on ACTIVE).
+  finalizeToken String?            @map("finalize_token") @db.VarChar(80)
+  finalizedAt   DateTime?          @map("finalized_at") @db.Timestamptz(6)
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   actor      User              @relation(fields: [actorId], references: [id], onDelete: Restrict)
   lesson     Lesson            @relation(fields: [lessonId], references: [id], onDelete: Restrict)

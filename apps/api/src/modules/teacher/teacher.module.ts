@@ -26,6 +26,7 @@ import { Module } from '@nestjs/common';
 import { SERVER_CONFIG } from '../../config/config.module';
 import { type ServerConfig } from '../../config/config.schema';
 import { learnEnabled } from '../study/http/study.controller';
+import { testEnabled } from '../study/http/test.controller';
 
 import { PrismaModule } from '../foundation/prisma.module';
 import { IdentityModule } from '../identity/identity.module';
@@ -93,6 +94,8 @@ import {
           notes,
           // M6: LEARN assignments only when students can actually run Learn.
           learnEnabled: learnEnabled(config),
+          // M7: TEST assignments only when students can actually take a Test.
+          testEnabled: testEnabled(config),
         }),
     },
   ],

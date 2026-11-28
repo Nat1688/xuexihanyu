@@ -44,12 +44,12 @@ export function learnEnabled(config?: Readonly<ServerConfig> | null): boolean {
   return config?.LEARN_ENABLED === 'true';
 }
 
-function actorOf(req: AuthenticatedRequest): StudyActor {
+export function actorOf(req: AuthenticatedRequest): StudyActor {
   const principal = req.auth!.principal;
   return { publicId: principal.publicId, roles: principal.roles };
 }
 
-function assertCsrf(req: AuthenticatedRequest): void {
+export function assertCsrf(req: AuthenticatedRequest): void {
   const auth = req.auth;
   if (!auth) throw new CsrfInvalidError();
   const headerToken = req.headers[CSRF_HEADER];
@@ -61,7 +61,7 @@ function assertCsrf(req: AuthenticatedRequest): void {
   if (!ok) throw new CsrfInvalidError();
 }
 
-function requireId(value: unknown): string {
+export function requireId(value: unknown): string {
   if (typeof value !== 'string' || !PUBLIC_ID.test(value)) throw new StudentSessionNotFoundError();
   return value;
 }
