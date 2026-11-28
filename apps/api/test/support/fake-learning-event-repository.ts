@@ -62,6 +62,15 @@ export class FakeLearningEventRepository implements LearningEventRepository {
     return filtered.slice(0, limit);
   }
 
+  async findByPublicId(publicId: string): Promise<StoredLearningEvent | null> {
+    return this.rows.find((row) => row.publicId === publicId) ?? null;
+  }
+
+  /** Test-only: pre-store an event as if another application version wrote it. */
+  seed(event: StoredLearningEvent): void {
+    this.rows.push(event);
+  }
+
   /** Test-only inspector: the rows currently held (a copy). */
   snapshot(): StoredLearningEvent[] {
     return orderEvents(this.rows);

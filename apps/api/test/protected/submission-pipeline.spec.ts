@@ -7,7 +7,10 @@
  * propagation so later milestones cannot drift silently.
  */
 import { LearningEventService } from '../../src/modules/learning-events/application/learning-event-service';
-import { LearningEventConflictError } from '../../src/modules/learning-events/domain';
+import {
+  LearningEventConflictError,
+  type StoredLearningEvent,
+} from '../../src/modules/learning-events/domain';
 import { type MasteryService } from '../../src/modules/mastery/application/mastery-service';
 import {
   type AnswerSessionRecord,
@@ -17,6 +20,7 @@ import { answerEvidencePublicId as reexported } from '../../src/modules/student/
 import {
   SubmissionPipeline,
   answerEvidencePublicId,
+  isCompatibleSubmissionEvidence,
 } from '../../src/modules/student/application/submission-pipeline';
 import { StudentConflictError } from '../../src/modules/student/domain';
 import {
@@ -69,6 +73,10 @@ function harness(
     record: async (...args: Parameters<LearningEventService['record']>) => {
       calls.push('record');
       return events.record(...args);
+    },
+    findByPublicId: async (id: string) => {
+      calls.push('find');
+      return events.findByPublicId(id);
     },
   } as LearningEventService;
   const sessions = {
@@ -162,12 +170,13 @@ describe('M1 SubmissionPipeline (behaviour-preserving extraction)', () => {
       record: async () => {
         throw new LearningEventConflictError();
       },
+      findByPublicId: async () => null,
     } as unknown as LearningEventService;
     const h = harness({ events: conflicting });
     await expect(h.pipeline.complete(ACTOR, session, submission(), NOW)).rejects.toBeInstanceOf(
       StudentConflictError,
     );
-    expect(h.calls).toEqual(['record']);
+    expect(h.calls).toEqual(['record', 'find']);
   });
 
   it('propagates other append failures unchanged (no link, no derive)', async () => {
@@ -199,5 +208,138 @@ describe('M1 SubmissionPipeline (behaviour-preserving extraction)', () => {
     );
     expect(h.calls).toEqual(['record', 'link', 'derive']);
     expect(h.links).toHaveLength(1);
+  });
+});
+
+describe('M2a cross-version evidence recovery', () => {
+  const EVENT_ID = 'b952293a-7650-53e5-b76b-ebe5d840abe1';
+
+  /** A strict repository (like PostgreSQL's) that already holds `stored`. */
+  function strictEvents(stored: StoredLearningEvent | null) {
+    return {
+      record: async () => {
+        throw new LearningEventConflictError();
+      },
+      findByPublicId: async (id: string) => (stored && stored.publicId === id ? stored : null),
+    } as unknown as LearningEventService;
+  }
+
+  function storedByOtherVersion(overrides: Partial<StoredLearningEvent> = {}): StoredLearningEvent {
+    return {
+      publicId: EVENT_ID,
+      type: 'ANSWER_SUBMITTED',
+      schemaVersion: 2,
+      actorPublicId: ACTOR,
+      refs: {
+        lessonPublicId: session.lessonPublicId,
+        learningItemPublicId: session.learningItemPublicId,
+        exerciseRef: SESSION_ID,
+      },
+      occurredAt: SUBMITTED_AT,
+      metadata: {
+        outcome: 'correct',
+        format: 'TYPING',
+        context: 'PRACTICE',
+      } as StoredLearningEvent['metadata'],
+      createdAt: new Date('2026-11-28T08:59:31.000Z'),
+      ...overrides,
+    };
+  }
+
+  it('adopts an existing deterministic event written by another version (schemaVersion/extra metadata differ)', async () => {
+    const existing = storedByOtherVersion();
+    const before = JSON.stringify(existing);
+    const h = harness({ events: strictEvents(existing) });
+    const done = await h.pipeline.complete(ACTOR, session, submission(), NOW);
+    expect(h.calls).toEqual(['record', 'find', 'link', 'derive']);
+    expect(h.links).toEqual([[SESSION_ID, 'token-0123456789abcdef', EVENT_ID]]);
+    expect(done.learningEventPublicId).toBe(EVENT_ID);
+    expect(JSON.stringify(existing)).toBe(before); // immutable evidence untouched
+  });
+
+  it('adopts a legacy v1 event too (rollback direction)', async () => {
+    const h = harness({
+      events: strictEvents(
+        storedByOtherVersion({ schemaVersion: 1, metadata: { outcome: 'correct' } }),
+      ),
+    });
+    await expect(h.pipeline.complete(ACTOR, session, submission(), NOW)).resolves.toMatchObject({
+      learningEventPublicId: EVENT_ID,
+    });
+  });
+
+  it.each([
+    ['outcome', { metadata: { outcome: 'incorrect' } }],
+    ['occurredAt', { occurredAt: new Date('2026-11-28T08:59:31.000Z') }],
+    ['actor', { actorPublicId: '99999999-9999-4999-8999-999999999999' }],
+    [
+      'exerciseRef',
+      {
+        refs: {
+          lessonPublicId: session.lessonPublicId,
+          learningItemPublicId: session.learningItemPublicId,
+          exerciseRef: 'other',
+        },
+      },
+    ],
+    [
+      'learning item',
+      {
+        refs: {
+          lessonPublicId: session.lessonPublicId,
+          learningItemPublicId: 'other',
+          exerciseRef: SESSION_ID,
+        },
+      },
+    ],
+    ['type', { type: 'REVIEW_ACTIVITY' }],
+  ] as Array<[string, Partial<StoredLearningEvent>]>)(
+    'still refuses a stored event whose %s differs (genuine conflict, no link)',
+    async (_label, overrides) => {
+      const h = harness({ events: strictEvents(storedByOtherVersion(overrides)) });
+      await expect(h.pipeline.complete(ACTOR, session, submission(), NOW)).rejects.toBeInstanceOf(
+        StudentConflictError,
+      );
+      expect(h.links).toHaveLength(0);
+      expect(h.derives).toHaveLength(0);
+    },
+  );
+
+  it('isCompatibleSubmissionEvidence ignores schemaVersion and extra metadata only', () => {
+    const core = {
+      actorPublicId: ACTOR,
+      occurredAt: SUBMITTED_AT,
+      lessonPublicId: session.lessonPublicId,
+      learningItemPublicId: session.learningItemPublicId,
+      exerciseRef: SESSION_ID,
+      outcome: 'correct' as const,
+    };
+    expect(isCompatibleSubmissionEvidence(storedByOtherVersion(), core)).toBe(true);
+    expect(isCompatibleSubmissionEvidence(storedByOtherVersion({ schemaVersion: 7 }), core)).toBe(
+      true,
+    );
+    expect(
+      isCompatibleSubmissionEvidence(
+        storedByOtherVersion({ metadata: { outcome: 'incorrect' } }),
+        core,
+      ),
+    ).toBe(false);
+  });
+
+  it('keeps the safe conflict (not a 500) when the lookup itself fails', async () => {
+    const h = harness({
+      events: {
+        record: async () => {
+          throw new LearningEventConflictError();
+        },
+        findByPublicId: async () => {
+          throw new Error('simulated lookup failure');
+        },
+      } as unknown as LearningEventService,
+    });
+    await expect(h.pipeline.complete(ACTOR, session, submission(), NOW)).rejects.toBeInstanceOf(
+      StudentConflictError,
+    );
+    expect(h.links).toHaveLength(0);
   });
 });

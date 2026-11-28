@@ -22,7 +22,7 @@
  */
 import { createHash } from 'node:crypto';
 import { type LearningEventService } from '../../learning-events/application/learning-event-service';
-import { LearningEventConflictError } from '../../learning-events/domain';
+import { LearningEventConflictError, type StoredLearningEvent } from '../../learning-events/domain';
 import { type MasteryService } from '../../mastery/application/mastery-service';
 import { StudentConflictError } from '../domain';
 import {
@@ -48,6 +48,40 @@ export function answerEvidencePublicId(sessionPublicId: string): string {
   )}-${hex.slice(20)}`;
 }
 
+/** The evidence identity a submission's deterministic event must carry. */
+export interface SubmissionEvidenceCore {
+  readonly actorPublicId: string;
+  readonly occurredAt: Date;
+  readonly lessonPublicId: string;
+  readonly learningItemPublicId: string;
+  readonly exerciseRef: string;
+  readonly outcome: 'correct' | 'incorrect';
+}
+
+/**
+ * M2a compatibility predicate for an ALREADY-STORED deterministic answer event.
+ *
+ * Compares only the evidence core (type, actor, lesson, item, exercise ref,
+ * original instant and graded outcome). `schemaVersion` and any additional
+ * allow-listed metadata keys are deliberately ignored so a retry under a
+ * different application version adopts the original event unchanged instead of
+ * failing forever. Pure.
+ */
+export function isCompatibleSubmissionEvidence(
+  existing: StoredLearningEvent,
+  expected: SubmissionEvidenceCore,
+): boolean {
+  return (
+    existing.type === 'ANSWER_SUBMITTED' &&
+    existing.actorPublicId === expected.actorPublicId &&
+    existing.occurredAt.getTime() === expected.occurredAt.getTime() &&
+    (existing.refs.lessonPublicId ?? null) === expected.lessonPublicId &&
+    (existing.refs.learningItemPublicId ?? null) === expected.learningItemPublicId &&
+    (existing.refs.exerciseRef ?? null) === expected.exerciseRef &&
+    existing.metadata.outcome === expected.outcome
+  );
+}
+
 /** Collaborators the pipeline needs (a subset of the student-surface deps). */
 export interface SubmissionPipelineDeps {
   readonly sessions: Pick<AnswerSessionRepository, 'linkEvent'>;
@@ -70,23 +104,48 @@ export class SubmissionPipeline {
   ): Promise<AnswerSubmissionRecord> {
     let completed = submission;
     if (!submission.learningEventPublicId) {
-      let event;
+      const publicId = answerEvidencePublicId(session.publicId);
+      const outcome = submission.correct ? 'correct' : 'incorrect';
+      let event: { readonly publicId: string };
       try {
         event = await this.deps.events.record({
-          publicId: answerEvidencePublicId(session.publicId),
+          publicId,
           type: 'ANSWER_SUBMITTED',
           actorPublicId,
           occurredAt: submission.createdAt,
           lessonPublicId: session.lessonPublicId,
           learningItemPublicId: session.learningItemPublicId,
           exerciseRef: session.publicId,
-          metadata: { outcome: submission.correct ? 'correct' : 'incorrect' },
+          metadata: { outcome },
         });
       } catch (error) {
-        if (error instanceof LearningEventConflictError) {
+        if (!(error instanceof LearningEventConflictError)) throw error;
+        // M2a cross-version recovery: the deterministic event may already exist
+        // with a different schemaVersion/extra metadata written by another
+        // application version. Adopt it (never rewrite it) when its evidence
+        // CORE matches; any core mismatch is still a genuine conflict.
+        // A failed lookup keeps the pre-M2a outcome (a safe conflict), so error
+        // semantics never degrade from 409 to an unexpected failure.
+        let existing: StoredLearningEvent | null = null;
+        try {
+          existing = await this.deps.events.findByPublicId(publicId);
+        } catch {
+          existing = null;
+        }
+        if (
+          !existing ||
+          !isCompatibleSubmissionEvidence(existing, {
+            actorPublicId,
+            occurredAt: submission.createdAt,
+            lessonPublicId: session.lessonPublicId,
+            learningItemPublicId: session.learningItemPublicId,
+            exerciseRef: session.publicId,
+            outcome,
+          })
+        ) {
           throw new StudentConflictError('Stored learning evidence conflicts with this result');
         }
-        throw error;
+        event = existing;
       }
       await this.deps.sessions.linkEvent(
         session.publicId,

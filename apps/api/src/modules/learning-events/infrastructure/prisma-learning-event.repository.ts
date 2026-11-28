@@ -271,4 +271,16 @@ export class PrismaLearningEventRepository implements LearningEventRepository {
 
     return Promise.all(rows.map(async (row) => toStored(await this.withRefs(row))));
   }
+
+  /** M2a: read-only lookup by public id (`null` for unknown or non-UUID input). */
+  async findByPublicId(publicId: string): Promise<StoredLearningEvent | null> {
+    if (!UUID.test(publicId)) return null;
+    const row = await this.prisma.learningEvent.findUnique({
+      where: { publicId },
+      select: EVENT_SELECT,
+    });
+    return row ? toStored(await this.withRefs(row)) : null;
+  }
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

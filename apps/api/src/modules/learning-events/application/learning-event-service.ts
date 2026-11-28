@@ -53,4 +53,13 @@ export class LearningEventService {
     const events = await this.deps.repository.listByActor(actorPublicId, bounded);
     return orderEvents(events);
   }
+
+  /**
+   * M2a: read one stored event by public id (read-only). Returns `null` for an
+   * unknown id or a non-string input; never touches evidence otherwise.
+   */
+  async findByPublicId(publicId: string): Promise<StoredLearningEvent | null> {
+    if (typeof publicId !== 'string' || !publicId) return null;
+    return this.deps.repository.findByPublicId(publicId);
+  }
 }

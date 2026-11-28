@@ -202,6 +202,10 @@ function harness(options: HarnessOptions = {}) {
       eventRows.set(publicId, stored);
       return stored;
     }),
+    // M2a: the pipeline reads a colliding deterministic event before deciding
+    // between cross-version adoption and conflict. This double holds no
+    // foreign-version events, so a collision still resolves to a conflict.
+    findByPublicId: jest.fn(async () => null),
   } as unknown as LearningEventService;
 
   let masteryFailures = options.masteryFailures ?? 0;
