@@ -391,6 +391,101 @@ async function main() {
       assert.deepEqual(consoleErrors, []);
     },
   );
+
+  const tErrors = [];
+  tPage.on('console', (m) => m.type() === 'error' && tErrors.push(m.text()));
+  await step(
+    'M8: teacher lesson report shows Learn, Test, mastery and flags the weak item',
+    async () => {
+      await tPage.reload();
+      await tPage.getByRole('button', { name: 'Giao bài', exact: true }).click();
+      await tPage
+        .getByRole('button', { name: /Lớp M6/ })
+        .first()
+        .click();
+      const panel = tPage.locator('section[aria-label="Báo cáo bài học"]');
+      await panel.getByLabel('Khóa học').selectOption({ label: 'Tiếng Trung M6' });
+      await panel.getByLabel('Chương').selectOption({ label: 'Chương 1' });
+      await panel.getByLabel('Bài học').selectOption({ label: 'Bài 1 · Chào hỏi' });
+      const students = panel.getByRole('table', { name: 'Học viên' });
+      await students.getByText('student.learn@example.invalid').waitFor();
+      await students.getByText('1/1 hoàn thành').waitFor();
+      await students.getByText(/Gần nhất 1\/2/).waitFor();
+      // The item answered wrongly in the Test is the one that must be flagged.
+      const wrong = await prisma.answerSession.findFirst({
+        where: {
+          actorId: student.id,
+          studySession: { kind: 'TEST' },
+          submissions: { some: { correct: false } },
+        },
+        include: { learningItem: true },
+      });
+      const weakRow = panel
+        .getByRole('table', { name: 'Mục từ' })
+        .getByRole('row', { name: new RegExp(wrong.learningItem.simplified) });
+      await weakRow.getByText('Cần ôn').waitFor();
+      assert.equal(await weakRow.getByRole('checkbox').isChecked(), true);
+      await tPage.screenshot({ path: path.join(output, '09-teacher-report.png'), fullPage: true });
+    },
+  );
+
+  await step(
+    'M8: teacher assigns targeted Learn on the weak item; the student studies only that item',
+    async () => {
+      const panel = tPage.locator('section[aria-label="Báo cáo bài học"]');
+      const selected = await panel
+        .getByRole('checkbox')
+        .evaluateAll((els) => els.filter((e) => e.checked).length);
+      await panel
+        .getByRole('button', { name: new RegExp(`Giao ôn tập Learn \\(${selected} mục\\)`) })
+        .click();
+      await panel.getByText(`Đã giao ôn tập Learn ${selected} mục cho 1 học viên.`).waitFor();
+      const focus = await prisma.lessonAssignment.findFirst({
+        where: { studentId: student.id, activityKind: 'LEARN', cycle: 2 },
+      });
+      assert.ok(focus && Array.isArray(focus.activityConfig.focusItemIds));
+
+      await sPage.reload();
+      await sPage.getByText('Bài được giao', { exact: true }).first().click();
+      await sPage.getByText('Lần giao 2').first().waitFor();
+      await sPage.getByRole('button', { name: 'Bắt đầu Learn' }).click();
+      for (let i = 0; i < 10; i++) {
+        const done = sPage.getByRole('heading', { name: 'Hoàn thành!' });
+        const question = sPage.locator('.learn__question');
+        await Promise.race([done.waitFor(), question.waitFor()]);
+        if (await done.isVisible()) break;
+        const latest = await prisma.answerSession.findFirst({
+          where: { actorId: student.id, studySession: { kind: 'LEARN' } },
+          orderBy: { createdAt: 'desc' },
+        });
+        if (await sPage.getByText('Gõ chữ Hán cho nghĩa sau').isVisible()) {
+          await sPage.getByLabel('Câu trả lời của bạn').fill(latest.answerKey);
+          await sPage.getByRole('button', { name: 'Kiểm tra' }).click();
+        } else {
+          await sPage.getByRole('button', { name: latest.answerKey, exact: true }).click();
+        }
+        await sPage.getByText('Chính xác!').waitFor();
+        await sPage.getByRole('button', { name: 'Tiếp tục' }).click();
+        await sPage.getByText('Chính xác!').waitFor({ state: 'hidden' });
+      }
+      await sPage.getByText(`Đã thuộc ${selected}/${selected} mục`).waitFor();
+      const focused = await prisma.studySession.findFirst({
+        where: { actorId: student.id, assignmentId: focus.id },
+      });
+      assert.equal(focused.status, 'COMPLETED');
+      assert.equal(focused.itemSnapshot.length, selected);
+      await sPage.getByRole('button', { name: 'Xong' }).click();
+    },
+  );
+
+  await step('M8: student lesson progress shows mastery and the Test score', async () => {
+    await sPage.getByRole('button', { name: 'Tiến độ bài học' }).first().click();
+    await sPage.getByText('Đúng 1/2 (50%)').waitFor();
+    await sPage.getByText(/Đã hoàn thành \d+ phiên/).waitFor();
+    await sPage.screenshot({ path: path.join(output, '10-student-progress.png'), fullPage: true });
+    assert.deepEqual(consoleErrors, []);
+    assert.deepEqual(tErrors, []);
+  });
 }
 
 main()

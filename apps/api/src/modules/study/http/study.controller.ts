@@ -36,6 +36,7 @@ import {
   type StudyQuestionView,
   type StudySessionView,
 } from '../application/study-session.service';
+import { LessonProgressService } from '../application/lesson-progress.service';
 
 const PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -100,6 +101,7 @@ export class StudyController {
   constructor(
     private readonly study: StudySessionService,
     @Optional() @Inject(SERVER_CONFIG) private readonly config?: Readonly<ServerConfig>,
+    @Optional() private readonly progressService?: LessonProgressService,
   ) {}
 
   private gate(): void {
@@ -126,6 +128,34 @@ export class StudyController {
       assignmentId,
     );
     return projectSession(view);
+  }
+
+  /** M8: own progress for one lesson. Not feature-gated: it reads existing evidence only. */
+  @Get('lessons/:lessonId/progress')
+  @Header('Cache-Control', 'no-store')
+  async progress(@Req() req: AuthenticatedRequest, @Param('lessonId') lessonId: string) {
+    if (!this.progressService) throw new StudentSessionNotFoundError();
+    const view = await this.progressService.forLesson(actorOf(req), requireId(lessonId));
+    return {
+      lessonId: view.lessonPublicId,
+      summary: view.summary,
+      learnCompleted: view.learnCompleted,
+      items: view.items.map((i) => ({
+        itemId: i.itemPublicId,
+        simplified: i.simplified,
+        pinyin: i.pinyin,
+        meaning: i.meaning,
+        state: i.state,
+        dueAt: i.dueAt ? i.dueAt.toISOString() : null,
+      })),
+      tests: view.tests.map((t) => ({
+        sessionId: t.sessionPublicId,
+        correct: t.correct,
+        total: t.total,
+        percent: t.percent,
+        finalizedAt: t.finalizedAt.toISOString(),
+      })),
+    };
   }
 
   @Get('sessions/:sessionId')

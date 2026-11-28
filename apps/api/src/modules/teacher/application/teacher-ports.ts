@@ -147,6 +147,17 @@ export interface AssignmentRepository {
   listForStudent(classPublicId: string, studentPublicId: string): Promise<AssignmentRecord[]>;
 }
 
+// --- M8 lesson report --------------------------------------------------------
+
+export interface LessonReportRepository {
+  lessonReportData(
+    classPublicId: string,
+    lessonPublicId: string,
+    studentPublicIds: readonly string[],
+  ): Promise<import('../infrastructure/teacher-report.reader').LessonReportData | null>;
+  lessonItemIds(lessonPublicId: string): Promise<Set<string>>;
+}
+
 // --- progress evidence ------------------------------------------------------
 
 export interface EvidenceEvent {

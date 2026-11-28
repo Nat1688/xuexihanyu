@@ -184,11 +184,14 @@ export class TestSessionService {
           !config.formats.includes('TYPING') ||
           item.pinyin?.trim()),
     );
-    if (!eligible.length) throw new StudentNoContentError();
+    // M8: targeted review restricts the Test to the teacher's focus items.
+    const focus = config.focusItemIds ? new Set(config.focusItemIds) : null;
+    const targeted = focus ? eligible.filter((i) => focus.has(i.learningItemPublicId)) : eligible;
+    if (!targeted.length) throw new StudentNoContentError();
 
     const publicId = this.id();
     const plan = planTest(
-      eligible.map((i) => i.learningItemPublicId),
+      targeted.map((i) => i.learningItemPublicId),
       config,
       publicId,
     );

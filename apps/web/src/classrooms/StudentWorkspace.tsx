@@ -3,6 +3,7 @@ import { CourseAdmissions } from '../admissions/CourseAdmissions';
 import { PublishedLesson } from '../curriculum/Lesson';
 import type { ClassAssignment } from '../api/classrooms';
 import { LearnSession } from '../study/LearnSession';
+import { LessonProgressView } from '../study/LessonProgress';
 import { TestSession } from '../study/TestSession';
 import { useEffect, useState } from 'react';
 import { ApiError, studentApi, type ResultView, type ExerciseView } from '../api/client';
@@ -235,6 +236,7 @@ function StudentSection({
   const [reading, setReading] = useState<ClassAssignment | null>(null);
   const [learning, setLearning] = useState<ClassAssignment | null>(null);
   const [testing, setTesting] = useState<ClassAssignment | null>(null);
+  const [viewingProgress, setViewingProgress] = useState<ClassAssignment | null>(null);
   useEffect(() => {
     if (tab !== 'assignments' || assignments.state.status !== 'ready' || !resumeKey) return;
     const id = stored(resumeKey);
@@ -281,6 +283,15 @@ function StudentSection({
           Thử lại
         </button>
       </div>
+    );
+  if (viewingProgress)
+    return (
+      <LessonProgressView
+        lessonId={viewingProgress.lessonId}
+        lessonTitle={viewingProgress.lessonTitle}
+        onExpired={onExpired}
+        onExit={() => setViewingProgress(null)}
+      />
     );
   if (testing)
     return (
@@ -442,6 +453,13 @@ function StudentSection({
                   }}
                 >
                   Mở bài học
+                </button>
+                <button
+                  className="clp-button clp-button--secondary"
+                  disabled={busy}
+                  onClick={() => setViewingProgress(row)}
+                >
+                  Tiến độ bài học
                 </button>
                 {row.activity === 'TEST' ? (
                   <button className="clp-button" disabled={busy} onClick={() => setTesting(row)}>

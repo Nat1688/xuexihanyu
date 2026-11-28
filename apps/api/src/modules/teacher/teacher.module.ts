@@ -44,6 +44,7 @@ import {
   PrismaTeacherEnrollmentRepository,
   PrismaTeacherEvidenceReader,
   PrismaTeacherNoteRepository,
+  PrismaTeacherReportReader,
 } from './infrastructure';
 import { TeacherController } from './http/teacher.controller';
 import {
@@ -63,6 +64,7 @@ import {
     PrismaTeacherAssignmentRepository,
     PrismaTeacherEvidenceReader,
     PrismaTeacherNoteRepository,
+    PrismaTeacherReportReader,
     { provide: TEACHER_CLASS_REPOSITORY, useExisting: PrismaTeacherClassRepository },
     { provide: TEACHER_ENROLLMENT_REPOSITORY, useExisting: PrismaTeacherEnrollmentRepository },
     { provide: TEACHER_ASSIGNMENT_REPOSITORY, useExisting: PrismaTeacherAssignmentRepository },
@@ -76,6 +78,7 @@ import {
         TEACHER_ASSIGNMENT_REPOSITORY,
         TEACHER_EVIDENCE_REPOSITORY,
         TEACHER_NOTE_REPOSITORY,
+        PrismaTeacherReportReader,
         { token: SERVER_CONFIG, optional: true },
       ],
       useFactory: (
@@ -84,6 +87,7 @@ import {
         assignments: AssignmentRepository,
         evidence: EvidenceRepository,
         notes: NoteRepository,
+        reports: PrismaTeacherReportReader,
         config?: Readonly<ServerConfig> | null,
       ) =>
         new TeacherService({
@@ -92,6 +96,8 @@ import {
           assignments,
           evidence,
           notes,
+          // M8: lesson report and targeted-review validation.
+          reports,
           // M6: LEARN assignments only when students can actually run Learn.
           learnEnabled: learnEnabled(config),
           // M7: TEST assignments only when students can actually take a Test.

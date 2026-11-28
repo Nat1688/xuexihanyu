@@ -236,6 +236,69 @@ export class PrismaStudySessionRepository {
     return toRecord(row);
   }
 
+  /** M8: the student's own mastery, finalized Tests and completed Learn for one lesson. */
+  async lessonProgressData(
+    actorPublicId: string,
+    lessonPublicId: string,
+    itemPublicIds: readonly string[],
+  ): Promise<{
+    mastery: Array<{
+      itemPublicId: string;
+      state: 'NEW' | 'LEARNING' | 'FAMILIAR' | 'MASTERED';
+      dueAt: Date;
+    }>;
+    tests: Array<{ sessionPublicId: string; correct: number; total: number; finalizedAt: Date }>;
+    learnCompleted: number;
+  }> {
+    const [mastery, tests, learnCompleted] = await Promise.all([
+      this.prisma.masteryProjection.findMany({
+        where: {
+          actor: { publicId: actorPublicId },
+          learningItem: { publicId: { in: [...itemPublicIds] } },
+        },
+        select: { state: true, dueAt: true, learningItem: { select: { publicId: true } } },
+      }),
+      this.prisma.studySession.findMany({
+        where: {
+          actor: { publicId: actorPublicId },
+          lesson: { publicId: lessonPublicId },
+          kind: 'TEST',
+          status: 'FINALIZED',
+        },
+        orderBy: [{ finalizedAt: 'desc' }, { publicId: 'asc' }],
+        take: 20,
+        select: {
+          publicId: true,
+          finalizedAt: true,
+          completedAt: true,
+          questions: { select: { submissions: { select: { correct: true }, take: 1 } } },
+        },
+      }),
+      this.prisma.studySession.count({
+        where: {
+          actor: { publicId: actorPublicId },
+          lesson: { publicId: lessonPublicId },
+          kind: 'LEARN',
+          status: 'COMPLETED',
+        },
+      }),
+    ]);
+    return {
+      mastery: mastery.map((m) => ({
+        itemPublicId: m.learningItem.publicId,
+        state: m.state,
+        dueAt: m.dueAt,
+      })),
+      tests: tests.map((t) => ({
+        sessionPublicId: t.publicId,
+        total: t.questions.length,
+        correct: t.questions.filter((q) => q.submissions[0]?.correct).length,
+        finalizedAt: (t.finalizedAt ?? t.completedAt ?? new Date(0)) as Date,
+      })),
+      learnCompleted,
+    };
+  }
+
   /**
    * M6: the student's OWN assignment, visible only while the student is still
    * enrolled in the class and the lesson is published (same rule as the

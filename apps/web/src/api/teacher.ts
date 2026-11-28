@@ -73,6 +73,49 @@ export interface StudentDetail {
     itemId: string | null;
   }>;
 }
+/** M8: class × item lesson report. */
+export type MasteryCounts = { NEW: number; LEARNING: number; FAMILIAR: number; MASTERED: number };
+export interface LessonReport {
+  classId: string;
+  lesson: { id: string; title: string };
+  rosterSize: number;
+  generatedAt: string;
+  students: Array<{
+    studentId: string;
+    login: string;
+    mastery: MasteryCounts & { items: number };
+    attempts: number;
+    accuracy: number | null;
+    learn: { assigned: number; completed: number };
+    test: {
+      assigned: number;
+      completed: number;
+      latest: {
+        correct: number;
+        total: number;
+        percent: number | null;
+        finalizedAt: string;
+      } | null;
+      best: number | null;
+    };
+  }>;
+  items: Array<{
+    itemId: string;
+    simplified: string | null;
+    pinyin: string | null;
+    meaning: string | null;
+    attempts: number;
+    correct: number;
+    accuracy: number | null;
+    assessmentAttempts: number;
+    assessmentAccuracy: number | null;
+    studentsWithEvidence: number;
+    mastery: MasteryCounts;
+    weak: boolean;
+  }>;
+  matrix: Array<{ studentId: string; itemId: string; state: keyof MasteryCounts }>;
+}
+
 export interface ContentNode {
   publicId: string;
   title: string;
@@ -130,6 +173,7 @@ export const teacherApi = {
       activity: AssignmentActivity;
       repeat?: boolean;
       testConfig?: TestSettings;
+      focusItemIds?: string[];
       studentIds?: string[];
     },
   ) =>
@@ -137,6 +181,8 @@ export const teacherApi = {
       created: Assignment[];
       skipped: Array<{ studentId: string; reason: 'ALREADY_ASSIGNED' }>;
     }>('POST', `${classPath(classId)}/assignments/bulk`, input),
+  lessonReport: (classId: string, lessonId: string) =>
+    request<LessonReport>('GET', `${classPath(classId)}/lessons/${segment(lessonId)}/report`),
   courses: () => request<ContentNode[]>('GET', '/content/courses'),
   units: (courseId: string) =>
     request<ContentNode[]>('GET', `/content/courses/${segment(courseId)}/units`),

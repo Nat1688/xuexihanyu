@@ -27,6 +27,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -249,6 +250,7 @@ export class TeacherController {
           activity?: unknown;
           repeat?: unknown;
           testConfig?: unknown;
+          focusItemIds?: unknown;
         }
       | undefined,
   ): Promise<Record<string, unknown>> {
@@ -271,6 +273,7 @@ export class TeacherController {
           activity?: unknown;
           repeat?: unknown;
           testConfig?: unknown;
+          focusItemIds?: unknown;
           studentIds?: unknown;
         }
       | undefined,
@@ -278,6 +281,34 @@ export class TeacherController {
     assertCsrf(req);
     const view = await this.teacher.bulkAssign(actorOf(req), classId, body ?? {}, new Date());
     return { created: view.created.map(projectAssignment), skipped: view.skipped };
+  }
+
+  /** M8: class × item report for one lesson (owned class, roster only). */
+  @Get('classes/:classId/lessons/:lessonId/report')
+  @Header('Cache-Control', 'no-store')
+  async lessonReport(
+    @Req() req: AuthenticatedRequest,
+    @Param('classId') classId: string,
+    @Param('lessonId') lessonId: string,
+  ): Promise<Record<string, unknown>> {
+    const view = await this.teacher.lessonReport(actorOf(req), classId, lessonId, new Date());
+    return {
+      classId: view.classId,
+      lesson: view.lesson,
+      rosterSize: view.rosterSize,
+      generatedAt: view.generatedAt.toISOString(),
+      students: view.students.map((s) => ({
+        ...s,
+        test: {
+          ...s.test,
+          latest: s.test.latest
+            ? { ...s.test.latest, finalizedAt: s.test.latest.finalizedAt.toISOString() }
+            : null,
+        },
+      })),
+      items: view.items,
+      matrix: view.matrix,
+    };
   }
 
   @Get('classes/:classId/students/:studentId/assignments')

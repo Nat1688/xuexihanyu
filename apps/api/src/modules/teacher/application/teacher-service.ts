@@ -54,6 +54,7 @@ import {
   type AssignmentActivityKind,
   type AssignmentRecord,
   type AssignmentRepository,
+  type LessonReportRepository,
   type ClassRecord,
   type ClassRepository,
   type EnrollmentRepository,
@@ -62,7 +63,12 @@ import {
   type NoteRepository,
   type NoteRecord,
 } from './teacher-ports';
-import { parseTestConfig, TestConfigError } from '../../study/domain/test-policy';
+import {
+  parseFocusItemIds,
+  parseTestConfig,
+  TestConfigError,
+} from '../../study/domain/test-policy';
+import { buildLessonReport, type LessonReport } from '../domain/lesson-report';
 
 /** Hard bounds on teacher-supplied class fields. */
 export const CLASS_TITLE_MAX = 120;
@@ -81,6 +87,8 @@ export interface TeacherServiceDeps {
   readonly learnEnabled?: boolean;
   /** M7: whether TEST assignments may be created (mirrors `TEST_ENABLED`). Absent = true. */
   readonly testEnabled?: boolean;
+  /** M8: lesson report + focus-item validation. */
+  readonly reports?: LessonReportRepository;
 }
 
 // --- views ------------------------------------------------------------------
@@ -184,6 +192,16 @@ export interface CreateAssignmentInput {
   readonly repeat?: unknown;
   /** M7: Test settings (TEST only): questionCount, formats, typingMode, script. */
   readonly testConfig?: unknown;
+  /** M8: targeted review — restrict LEARN/TEST to these lesson items. */
+  readonly focusItemIds?: unknown;
+}
+
+/** M8: class × item report for one lesson. */
+export interface LessonReportView extends LessonReport {
+  readonly lesson: { readonly id: string; readonly title: string };
+  readonly classId: string;
+  readonly rosterSize: number;
+  readonly generatedAt: Date;
 }
 
 /** M6: assign one lesson + activity to a whole class (or a subset of it). */
@@ -193,6 +211,7 @@ export interface BulkAssignmentInput {
   readonly activity?: unknown;
   readonly repeat?: unknown;
   readonly testConfig?: unknown;
+  readonly focusItemIds?: unknown;
   /** Optional subset of enrolled students; absent = every enrolled student. */
   readonly studentIds?: unknown;
 }
@@ -318,12 +337,13 @@ export class TeacherService {
     const dueAt = this.optionalDueAt(input.dueAt);
     const activity = this.optionalActivity(input.activity);
     const repeat = this.optionalRepeat(input.repeat, activity);
-    const config = this.optionalTestConfig(input.testConfig, activity);
+    let config = this.optionalTestConfig(input.testConfig, activity);
 
     await this.requireEnrolled(klass, studentId);
 
     const lesson = await this.deps.assignments.findPublishedLesson(lessonId);
     if (!lesson) throw new TeacherLessonNotAssignableError();
+    config = await this.withFocusItems(config, input.focusItemIds, activity, lesson.publicId);
 
     const created = await this.assignOne(
       klass,
@@ -356,7 +376,7 @@ export class TeacherService {
     const dueAt = this.optionalDueAt(input.dueAt);
     const activity = this.optionalActivity(input.activity);
     const repeat = this.optionalRepeat(input.repeat, activity);
-    const config = this.optionalTestConfig(input.testConfig, activity);
+    let config = this.optionalTestConfig(input.testConfig, activity);
 
     const roster = await this.deps.enrollments.listByClass(
       klass.publicId,
@@ -381,6 +401,7 @@ export class TeacherService {
 
     const lesson = await this.deps.assignments.findPublishedLesson(lessonId);
     if (!lesson) throw new TeacherLessonNotAssignableError();
+    config = await this.withFocusItems(config, input.focusItemIds, activity, lesson.publicId);
 
     const created: AssignmentView[] = [];
     const skipped: Array<{ studentId: string; reason: 'ALREADY_ASSIGNED' }> = [];
@@ -694,6 +715,71 @@ export class TeacherService {
       throw new TeacherInvalidInputError('activity is not available');
     }
     return value as AssignmentActivityKind;
+  }
+
+  /**
+   * M8: class × item report for one lesson: per-student mastery, accuracy,
+   * Learn completion and Test scores; per-item accuracy, mastery and weak flag.
+   * Scoped to the caller's readable class and its roster only.
+   */
+  async lessonReport(
+    actor: ActorContext,
+    classId: unknown,
+    lessonId: unknown,
+    now: Date,
+  ): Promise<LessonReportView> {
+    this.assertTeacher(actor);
+    const klass = await this.loadReadableClass(actor, classId);
+    const lessonPublicId = this.requireId(lessonId, 'lessonId');
+    if (!this.deps.reports) throw new TeacherNotFoundError();
+    const roster = await this.deps.enrollments.listByClass(
+      klass.publicId,
+      BULK_ASSIGN_MAX_STUDENTS,
+    );
+    const data = await this.deps.reports.lessonReportData(
+      klass.publicId,
+      lessonPublicId,
+      roster.map((r) => r.studentPublicId),
+    );
+    if (!data) throw new TeacherNotFoundError();
+    const report = buildLessonReport({
+      students: roster.map((r) => ({ studentPublicId: r.studentPublicId, login: r.studentLogin })),
+      items: data.items,
+      evidence: data.evidence,
+      mastery: data.mastery,
+      activities: data.activities,
+      tests: data.tests,
+    });
+    return {
+      ...report,
+      lesson: { id: data.lesson.publicId, title: data.lesson.title },
+      classId: klass.publicId,
+      rosterSize: roster.length,
+      generatedAt: now,
+    };
+  }
+
+  /** M8: attach validated focus items (subset of the lesson) to LEARN/TEST config. */
+  private async withFocusItems(
+    config: Record<string, unknown> | null,
+    value: unknown,
+    activity: AssignmentActivityKind,
+    lessonPublicId: string,
+  ): Promise<Record<string, unknown> | null> {
+    if (value === undefined || value === null) return config;
+    if (activity === 'LESSON') throw new TeacherInvalidInputError('focusItemIds is invalid');
+    let ids: string[] | undefined;
+    try {
+      ids = parseFocusItemIds(value);
+    } catch {
+      throw new TeacherInvalidInputError('focusItemIds is invalid');
+    }
+    if (!ids || !this.deps.reports) throw new TeacherInvalidInputError('focusItemIds is invalid');
+    const lessonItems = await this.deps.reports.lessonItemIds(lessonPublicId);
+    if (ids.some((id) => !lessonItems.has(id))) {
+      throw new TeacherInvalidInputError('focusItemIds must belong to the lesson');
+    }
+    return { ...(config ?? {}), focusItemIds: ids };
   }
 
   /** M7: validate Test settings at assignment time; stored frozen on the assignment. */

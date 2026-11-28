@@ -621,3 +621,18 @@
     display: none;
   }
 }
+
+/* M8 lesson report */
+.tw-report-picker {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+
+.tw-row-weak {
+  background: rgba(198, 40, 40, 0.06);
+}
+
+.tw-report-key {
+  font-weight: 600;
+}

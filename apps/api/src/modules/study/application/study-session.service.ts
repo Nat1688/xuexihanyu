@@ -174,6 +174,7 @@ export class StudySessionService {
     assignmentPublicId: string | null = null,
   ): Promise<StudySessionView> {
     this.assertStudent(actor);
+    let focus: Set<string> | null = null;
     if (assignmentPublicId !== null) {
       // M6: only the student's own LEARN assignment for this lesson; anything
       // else (foreign, other activity, other lesson, unenrolled) is a uniform 404.
@@ -188,6 +189,10 @@ export class StudySessionService {
       ) {
         throw new StudentSessionNotFoundError();
       }
+      // M8: targeted review — the teacher's focus items only.
+      const ids = (assignment.activityConfig as { focusItemIds?: unknown } | null)?.focusItemIds;
+      if (Array.isArray(ids))
+        focus = new Set(ids.filter((id): id is string => typeof id === 'string'));
     }
     const items = await this.deps.content.listPublishedLessonItems(lessonPublicId, actor.publicId);
     if (!items) throw new StudentSessionNotFoundError();
@@ -202,6 +207,7 @@ export class StudySessionService {
 
     const eligible = items
       .filter((item) => item.simplified?.trim() && item.meaning?.trim())
+      .filter((item) => !focus || focus.has(item.learningItemPublicId))
       .map((item) => item.learningItemPublicId);
     if (!eligible.length) throw new StudentNoContentError();
     const state = initialLearnState(eligible);

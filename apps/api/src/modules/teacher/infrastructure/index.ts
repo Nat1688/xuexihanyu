@@ -6,3 +6,4 @@ export { PrismaTeacherEnrollmentRepository } from './teacher-enrollment.reposito
 export { PrismaTeacherAssignmentRepository } from './teacher-assignment.repository';
 export { PrismaTeacherEvidenceReader } from './teacher-evidence.reader';
 export { PrismaTeacherNoteRepository } from './teacher-note.repository';
+export { PrismaTeacherReportReader } from './teacher-report.reader';

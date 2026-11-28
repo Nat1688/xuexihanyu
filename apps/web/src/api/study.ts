@@ -136,3 +136,30 @@ export const testApi = {
   submit: (sessionId: string, submissionToken: string) =>
     request<TestView>('POST', `/student/study/tests/${seg(sessionId)}/submit`, { submissionToken }),
 };
+
+/** M8 — the student's own progress for one lesson. */
+export interface LessonProgress {
+  lessonId: string;
+  summary: { NEW: number; LEARNING: number; FAMILIAR: number; MASTERED: number };
+  learnCompleted: number;
+  items: Array<{
+    itemId: string;
+    simplified: string | null;
+    pinyin: string | null;
+    meaning: string | null;
+    state: 'NEW' | 'LEARNING' | 'FAMILIAR' | 'MASTERED';
+    dueAt: string | null;
+  }>;
+  tests: Array<{
+    sessionId: string;
+    correct: number;
+    total: number;
+    percent: number | null;
+    finalizedAt: string;
+  }>;
+}
+
+export const progressApi = {
+  lesson: (lessonId: string) =>
+    request<LessonProgress>('GET', `/student/study/lessons/${seg(lessonId)}/progress`),
+};

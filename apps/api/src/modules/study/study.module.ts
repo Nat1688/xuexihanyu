@@ -24,6 +24,7 @@ import { SubmissionPipeline } from '../student/application/submission-pipeline';
 import { StudentModule, evidenceSchemaVersionFrom } from '../student/student.module';
 import { STUDENT_CONTENT_READER, STUDENT_SESSION_REPOSITORY } from '../student/student.tokens';
 import { StudySessionService } from './application/study-session.service';
+import { LessonProgressService } from './application/lesson-progress.service';
 import { TestSessionService } from './application/test-session.service';
 import { StudyController } from './http/study.controller';
 import { TestController } from './http/test.controller';
@@ -43,6 +44,13 @@ import { PrismaTestSessionRepository } from './infrastructure/prisma-test-sessio
   providers: [
     PrismaStudySessionRepository,
     PrismaTestSessionRepository,
+    {
+      // M8: the student's own lesson progress.
+      provide: LessonProgressService,
+      inject: [STUDENT_CONTENT_READER, PrismaStudySessionRepository],
+      useFactory: (content: StudentContentReader, studies: PrismaStudySessionRepository) =>
+        new LessonProgressService({ content, studies }),
+    },
     {
       // M7: configurable Test over the same content, question and evidence pipeline.
       provide: TestSessionService,

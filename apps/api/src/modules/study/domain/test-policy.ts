@@ -27,6 +27,25 @@ export interface TestConfig {
   readonly formats: readonly TestFormat[];
   readonly typingMode: TestTypingMode;
   readonly script: 'SIMPLIFIED_ONLY' | 'ACCEPT_TRADITIONAL';
+  /** M8: targeted review — restrict the Test to these lesson items. */
+  readonly focusItemIds?: readonly string[];
+}
+
+/** M8: bound for targeted-review item lists. */
+export const FOCUS_ITEMS_MAX = 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** M8: validate an optional focus-item list (unique public ids, 1..100). */
+export function parseFocusItemIds(value: unknown): string[] | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > FOCUS_ITEMS_MAX ||
+    value.some((v) => typeof v !== 'string' || !UUID.test(v))
+  )
+    throw new TestConfigError('focusItemIds');
+  return [...new Set(value as string[])];
 }
 
 export class TestConfigError extends Error {
@@ -49,6 +68,7 @@ export function parseTestConfig(raw: unknown): TestConfig {
     'script',
     'version',
     'gradingPolicyVersion',
+    'focusItemIds',
   ]);
   for (const key of Object.keys(v)) if (!allowed.has(key)) throw new TestConfigError(key);
 
@@ -82,6 +102,7 @@ export function parseTestConfig(raw: unknown): TestConfig {
   if (v.version !== undefined && v.version !== 1) throw new TestConfigError('version');
   if (v.gradingPolicyVersion !== undefined && v.gradingPolicyVersion !== 1)
     throw new TestConfigError('gradingPolicyVersion');
+  const focusItemIds = parseFocusItemIds(v.focusItemIds);
   return Object.freeze({
     version: 1,
     gradingPolicyVersion: 1,
@@ -89,6 +110,7 @@ export function parseTestConfig(raw: unknown): TestConfig {
     formats: Object.freeze(formats),
     typingMode,
     script,
+    ...(focusItemIds ? { focusItemIds: Object.freeze(focusItemIds) } : {}),
   });
 }
 

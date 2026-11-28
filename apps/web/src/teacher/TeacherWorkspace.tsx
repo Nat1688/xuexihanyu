@@ -10,6 +10,7 @@ import { teacherApi, type TeacherClass, type RosterStudent } from '../api/teache
 import { canTeach, teacherError } from './model';
 import { useResource } from './useResource';
 import { ClassCards, ResourceView, Roster, StudentRecord } from './TeacherViews';
+import { LessonReportPanel } from './LessonReport';
 import { AssignmentForm, CreateClassForm } from './TeacherForms';
 import './teacher.css';
 import { ClassEnrollmentPanel } from '../classrooms/ClassEnrollmentPanel';
@@ -334,6 +335,11 @@ function ClassDetail({
           </>
         )}
       </ResourceView>
+      <LessonReportPanel
+        classId={klass.classId}
+        onExpired={onExpired}
+        onBusyChange={onBusyChange}
+      />
       <ClassEnrollmentPanel
         classId={klass.classId}
         onExpired={onExpired}
