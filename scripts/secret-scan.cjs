@@ -51,6 +51,7 @@ const APPROVED_MODELS = new Set([
   'DictionaryEntryRevision', // DICT02 approved additive foundation.
   'DictionaryEntryReport', // DICT02 approved additive foundation.
   'DictionaryAuditEvent', // DICT02 approved additive foundation.
+  'LearningItemSource', // M3 approved minimal DICT06 provenance.
 
   'User',
   'PasswordCredential',
@@ -110,6 +111,7 @@ const APPROVED_TABLES = new Set([
   'lesson_assignments',
   'teacher_notes',
   'course_applications', // ENROLL-01 approved additive table.
+  'learning_item_sources', // M3 approved minimal DICT06 provenance table.
 ]);
 
 // Test files that intentionally contain SYNTHETIC fixtures for the config

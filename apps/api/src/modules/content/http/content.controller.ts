@@ -115,6 +115,27 @@ export class ContentController {
     };
   }
 
+  /** M3 (minimal DICT06): append learner-visible dictionary senses as frozen items. */
+  @Post('lessons/:lessonPublicId/dictionary-items')
+  @RequireRoles('TEACHER', 'ADMIN')
+  @HttpCode(200)
+  async addDictionaryItems(
+    @Req() req: AuthenticatedRequest,
+    @Param('lessonPublicId') id: string,
+    @Body() body: { revision?: unknown; senses?: unknown },
+  ) {
+    assertCsrf(req);
+    assertPublicContentId(id);
+    const value = await this.content.addDictionaryItems(actorOf(req), id, body ?? {});
+    return {
+      lesson: projectNode(value.lesson),
+      items: value.items.map(projectItem),
+      revision: value.revision,
+      added: value.added,
+      skipped: value.skipped,
+    };
+  }
+
   @Post('courses/:coursePublicId/save')
   @RequireRoles('TEACHER', 'ADMIN')
   @HttpCode(200)

@@ -82,8 +82,8 @@ describeDb('CL-01 PostgreSQL 17 / real HTTP authorization (synthetic auth adapte
       { total: number; successful: number }[]
     >`SELECT count(*)::int AS total,count(*) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL)::int AS successful FROM _prisma_migrations`;
     // Approved chain: 11 CL-01/ENROLL-01 migrations + DICT-01 migration12
-    // + M2c history-retention migration (Study Engine roadmap).
-    expect(migrations[0]).toEqual({ total: 13, successful: 13 });
+    // + M2c history-retention + M3 dictionary-provenance migrations (Study Engine roadmap).
+    expect(migrations[0]).toEqual({ total: 14, successful: 14 });
     const suffix = randomUUID();
     async function user(name: string, role: 'TEACHER' | 'STUDENT') {
       return db.user.create({

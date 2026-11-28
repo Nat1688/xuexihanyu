@@ -101,8 +101,9 @@ model User {
   authoredTeacherNotes TeacherNote[]        @relation("AuthoredTeacherNotes")
   studentTeacherNotes  TeacherNote[]        @relation("StudentTeacherNotes")
 
-  courseApplications   CourseApplication[] @relation("Applicant")
-  reviewedApplications CourseApplication[] @relation("Reviewer")
+  learningItemSources  LearningItemSource[] @relation("LearningItemSourceCreatedBy")
+  courseApplications   CourseApplication[]  @relation("Applicant")
+  reviewedApplications CourseApplication[]  @relation("Reviewer")
 
   @@map("users")
 }
@@ -314,6 +315,7 @@ model LearningItem {
   events         LearningEvent[]
   mastery        MasteryProjection[]
   answerSessions AnswerSession[]
+  source         LearningItemSource?
 
   @@index([kind])
   @@map("learning_items")
@@ -774,6 +776,7 @@ model DictionaryEntry {
   dictionaryEntryCategoryentryId DictionaryEntryCategory[] @relation("DictionaryEntryCategory_entryId")
   dictionaryEntryRevisionentryId DictionaryEntryRevision[] @relation("DictionaryEntryRevision_entryId")
   dictionaryEntryReportentryId   DictionaryEntryReport[]   @relation("DictionaryEntryReport_entryId")
+  learningItemSources            LearningItemSource[]
 
   @@index([chinese])
   @@index([pinyinCompact])
@@ -801,6 +804,7 @@ model DictionarySense {
   entryIdRelation              DictionaryEntry         @relation("DictionarySense_entryId", fields: [entryId], references: [id], onDelete: Restrict)
   dictionaryImportItemsenseId  DictionaryImportItem[]  @relation("DictionaryImportItem_senseId")
   dictionarySenseOriginsenseId DictionarySenseOrigin[] @relation("DictionarySenseOrigin_senseId")
+  learningItemSources          LearningItemSource[]
 
   @@index([entryId])
   @@index([entryId, publicId])
@@ -929,4 +933,31 @@ model DictionaryAuditEvent {
 
   @@index([actorId, createdAt])
   @@map("dictionary_audit_events")
+}
+
+// ---------------------------------------------------------------------------
+// M3 (minimal DICT06): provenance of a LearningItem materialized from a
+// dictionary sense. The item is a FROZEN copy (copy-on-write content identity);
+// later dictionary edits never change it, its answer keys or issued snapshots.
+// Pinned by (entry, entry revision, sense) because senses carry no revision of
+// their own. One provenance row per item. All parents are RESTRICT: provenance
+// and the history it explains are never erased by deleting the source.
+// ---------------------------------------------------------------------------
+model LearningItemSource {
+  id                String   @id @default(uuid()) @db.Uuid
+  learningItemId    String   @unique @map("learning_item_id") @db.Uuid
+  dictionaryEntryId String   @map("dictionary_entry_id") @db.Uuid
+  entryRevision     Int      @map("entry_revision")
+  dictionarySenseId String   @map("dictionary_sense_id") @db.Uuid
+  createdById       String   @map("created_by_id") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  learningItem    LearningItem    @relation(fields: [learningItemId], references: [id], onDelete: Restrict)
+  dictionaryEntry DictionaryEntry @relation(fields: [dictionaryEntryId], references: [id], onDelete: Restrict)
+  dictionarySense DictionarySense @relation(fields: [dictionarySenseId], references: [id], onDelete: Restrict)
+  createdBy       User            @relation("LearningItemSourceCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([dictionarySenseId, entryRevision, createdById])
+  @@index([dictionaryEntryId])
+  @@map("learning_item_sources")
 }

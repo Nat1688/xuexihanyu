@@ -49,6 +49,7 @@ const APPROVED_MODELS = [
   'DictionaryEntryRevision', // Owner-approved DICT02.
   'DictionaryEntryReport', // Owner-approved DICT02.
   'DictionaryAuditEvent', // Owner-approved DICT02.
+  'LearningItemSource', // Owner-approved M3 minimal DICT06 provenance.
 
   'User',
   'PasswordCredential',
@@ -94,6 +95,7 @@ const APPROVED_TABLES = [
   'units',
   'lessons',
   'learning_items',
+  'learning_item_sources', // M3 minimal DICT06 provenance.
   'lesson_learning_items',
   'learning_events',
   'mastery_projections',

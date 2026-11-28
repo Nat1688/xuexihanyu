@@ -105,6 +105,7 @@ describe('session migration is additive (only adds sessions)', () => {
       'units',
       'lessons',
       'learning_items',
+      'learning_item_sources', // M3 minimal DICT06 provenance.
       'lesson_learning_items',
       'learning_events',
       'mastery_projections',

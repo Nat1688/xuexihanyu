@@ -42,11 +42,49 @@ import {
   type StoredItem,
   type StoredNode,
   type CreateNodeInput,
+  type ItemSourceInput,
 } from './content-repository';
+import {
+  type DictionarySenseSelection,
+  type DictionarySenseSource,
+} from './dictionary-sense-source';
+
+/** M3: maximum dictionary senses added per request (lesson total stays ≤ 100). */
+export const MAX_DICTIONARY_SELECTIONS = 50;
+const MAX_LESSON_ITEMS = 100;
+const PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** M3: validate the untrusted selection list (shape only; dictionary rules are checked later). */
+export function parseDictionarySelections(raw: unknown): DictionarySenseSelection[] {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_DICTIONARY_SELECTIONS)
+    throw new ContentValidationError(
+      'senses',
+      `must be an array of 1–${MAX_DICTIONARY_SELECTIONS} selections`,
+    );
+  const seen = new Set<string>();
+  return raw.map((value: unknown) => {
+    const v = (value ?? {}) as Record<string, unknown>;
+    if (
+      typeof v.entryId !== 'string' ||
+      !PUBLIC_ID.test(v.entryId) ||
+      typeof v.senseId !== 'string' ||
+      !PUBLIC_ID.test(v.senseId) ||
+      typeof v.entryRevision !== 'number' ||
+      !Number.isInteger(v.entryRevision) ||
+      v.entryRevision < 1
+    )
+      throw new ContentValidationError('senses', 'invalid selection');
+    if (seen.has(v.senseId)) throw new ContentValidationError('senses', 'duplicate sense');
+    seen.add(v.senseId);
+    return { entryPublicId: v.entryId, entryRevision: v.entryRevision, sensePublicId: v.senseId };
+  });
+}
 
 /** Dependencies for the content service. */
 export interface ContentServiceDeps {
   readonly repository: ContentRepository;
+  /** M3: dictionary sense reader (learner-visible data only). Optional for legacy wiring/tests. */
+  readonly dictionary?: DictionarySenseSource;
   /** Fresh public id generator for authored nodes/items (deterministic in tests). */
   readonly newPublicId: () => string;
 }
@@ -196,6 +234,89 @@ export class ContentService {
       items: value.items.map(toItem),
       revision: compositionRevision(value),
     };
+  }
+
+  /**
+   * M3 (minimal DICT06): append dictionary senses to a lesson as FROZEN
+   * VOCABULARY learning items with provenance.
+   *
+   * - Authorization and the optimistic lesson revision follow `saveLesson`.
+   * - Each sense must be learner-visible NOW and its entry revision must equal
+   *   the revision the teacher saw (else 409: reload the dictionary).
+   * - An item this teacher already materialized from the same sense+revision is
+   *   reused (shared identity, shared mastery); otherwise a new item is created.
+   * - Senses already present in the lesson are skipped; the lesson stays ≤ 100 items.
+   * - The composition and provenance are written in ONE transaction.
+   */
+  async addDictionaryItems(
+    actor: ContentActor,
+    lessonPublicId: string,
+    draft: { revision?: unknown; senses?: unknown },
+  ) {
+    if (!this.deps.dictionary) throw new ContentNotFoundError('dictionary');
+    const current = await this.readLesson(actor, lessonPublicId);
+    assertCanMutateContent(actor, current.lesson.authorId);
+    if (typeof draft.revision !== 'string' || draft.revision !== current.revision)
+      throw new ContentConflictError('lesson changed; reload before saving');
+    const selections = parseDictionarySelections(draft.senses);
+    const materials = await this.deps.dictionary.resolve(selections);
+
+    const present = new Set(current.items.map((item) => item.publicId));
+    const added: StoredItem[] = [];
+    const sources: ItemSourceInput[] = [];
+    let skipped = 0;
+    for (const [index, selection] of selections.entries()) {
+      const material = materials[index];
+      if (!material) throw new ContentNotFoundError('dictionary sense');
+      if (material.entryRevision !== selection.entryRevision)
+        throw new ContentConflictError('dictionary entry changed; reload before adding');
+      const meaning = material.vietnamese?.trim();
+      if (!meaning) throw new ContentValidationError('senses', 'sense has no Vietnamese meaning');
+      const reused = await this.deps.repository.findMaterializedItem(
+        material.sensePublicId,
+        material.entryRevision,
+        actor.userId,
+      );
+      const item =
+        reused ??
+        (makeLearningItem({
+          kind: 'VOCABULARY',
+          simplified: material.chinese,
+          pinyin: material.pinyin,
+          meaning,
+          publicId: this.deps.newPublicId(),
+          authorId: actor.userId,
+        }) as StoredItem);
+      if (present.has(item.publicId)) {
+        skipped += 1;
+        continue;
+      }
+      present.add(item.publicId);
+      added.push(item);
+      if (!reused)
+        sources.push({
+          itemPublicId: item.publicId,
+          entryPublicId: material.entryPublicId,
+          entryRevision: material.entryRevision,
+          sensePublicId: material.sensePublicId,
+          createdById: actor.userId,
+        });
+    }
+    if (current.items.length + added.length > MAX_LESSON_ITEMS)
+      throw new ContentValidationError('items', `a lesson holds at most ${MAX_LESSON_ITEMS} items`);
+    if (added.length) {
+      const node = makeHierarchyNode({
+        ...current.lesson,
+        publicId: lessonPublicId,
+      });
+      await this.deps.repository.saveComposition({
+        node,
+        items: [...current.items, ...added],
+        expectedRevision: current.revision,
+        sources,
+      });
+    }
+    return { ...(await this.readLesson(actor, lessonPublicId)), added: added.length, skipped };
   }
 
   async editCourse(actor: ContentActor, publicId: string, draft: NodeDraft) {

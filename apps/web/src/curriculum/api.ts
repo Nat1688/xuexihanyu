@@ -15,7 +15,19 @@ export interface LessonDocument {
   lesson: ContentNode;
   items: LessonItem[];
 }
+/** M3: one dictionary sense the teacher selected (public ids + revision seen). */
+export interface DictionarySelection {
+  entryId: string;
+  senseId: string;
+  entryRevision: number;
+}
 export const curriculumApi = {
+  addDictionaryItems: (id: string, revision: string, senses: DictionarySelection[]) =>
+    request<LessonDocument & { added: number; skipped: number }>(
+      'POST',
+      `/content/lessons/${encodeURIComponent(id)}/dictionary-items`,
+      { revision, senses },
+    ),
   read: (id: string) =>
     request<LessonDocument>('GET', `/content/lessons/${encodeURIComponent(id)}`),
   save: (id: string, document: LessonDocument, visibility: string) =>

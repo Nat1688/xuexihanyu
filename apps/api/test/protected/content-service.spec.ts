@@ -149,6 +149,10 @@ class FakeRepository implements ContentRepository {
     // Links are stored in the association list, keyed by lesson public id.
     return this.links.filter((l) => l.lessonPublicId === lessonPublicId).map((l) => l.link);
   }
+  async findMaterializedItem() {
+    return null;
+  }
+
   async attachItemToLesson(
     lessonPublicId: string,
     itemPublicId: string,

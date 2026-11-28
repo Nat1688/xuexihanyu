@@ -60,6 +60,8 @@ describe('M2c historical-retention safeguards', () => {
       .filter((e) => e.isDirectory())
       .map((e) => e.name)
       .sort();
-    expect(dirs[dirs.length - 1]).toBe(M2C);
+    // Every migration from M2c on sorts after the deferred DICT-IMPORT migration.
+    expect(dirs).toContain(M2C);
+    for (const dir of dirs.slice(dirs.indexOf(M2C))) expect(dir > DEFERRED_DICT_IMPORT).toBe(true);
   });
 });

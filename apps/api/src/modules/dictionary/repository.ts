@@ -110,6 +110,16 @@ export interface SearchInput {
   includeDescendants?: boolean;
 }
 
+/** M3: one learner-visible sense as raw material for a frozen learning item. */
+export interface SenseMaterialRow {
+  entryPublicId: string;
+  entryRevision: number;
+  sensePublicId: string;
+  chinese: string;
+  pinyin: string;
+  vietnamese: string | null;
+}
+
 @Injectable()
 export class DictionaryRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -379,6 +389,29 @@ export class DictionaryRepository {
       },
       { maxWait: 10000, timeout: 120000 },
     );
+  }
+
+  /**
+   * M3: learner-visible material for content authoring. Uses the SAME learner
+   * visibility predicate as search/detail; returns null for any selection that
+   * is not visible or whose sense does not belong to the entry.
+   */
+  async senseMaterials(
+    selections: ReadonlyArray<{ entryPublicId: string; sensePublicId: string }>,
+  ): Promise<Array<SenseMaterialRow | null>> {
+    if (!selections.length) return [];
+    const ids = JSON.stringify(selections.map((x) => x.sensePublicId));
+    const rows = await this.prisma.$queryRaw<SenseMaterialRow[]>`${this.activeCategories()}
+      SELECT e.public_id::text AS "entryPublicId", e.revision AS "entryRevision",
+        s.public_id::text AS "sensePublicId", e.chinese, e.pinyin, s.vietnamese
+      FROM dictionary_entries e JOIN dictionary_senses s ON s.entry_id = e.id
+      WHERE s.public_id IN (SELECT jsonb_array_elements_text(${ids}::jsonb)::uuid)
+        AND ${this.visibility(false)}`;
+    const bySense = new Map(rows.map((row) => [row.sensePublicId, row]));
+    return selections.map((selection) => {
+      const row = bySense.get(selection.sensePublicId);
+      return row && row.entryPublicId === selection.entryPublicId ? row : null;
+    });
   }
 
   private visibility(internal: boolean): Prisma.Sql {
