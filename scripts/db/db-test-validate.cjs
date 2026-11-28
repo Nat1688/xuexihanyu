@@ -57,6 +57,10 @@ const APPROVED_TABLES = new Set([
   'dictionary_entry_revisions',
   'dictionary_entry_reports',
   'dictionary_audit_events',
+  // M3 (20261128110000_m3_learning_item_sources): dictionary provenance of lesson items.
+  'learning_item_sources',
+  // M4 (20261128120000_m4_study_sessions): Learn/Test study sessions.
+  'study_sessions',
 ]);
 const { getUrl, REPO_ROOT } = require('./env.cjs');
 
