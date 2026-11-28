@@ -18,7 +18,10 @@ import { LearningEventVersionError } from './learning-event-errors';
 export const CURRENT_SCHEMA_VERSION = 1;
 
 /** The schema versions this boundary can read and write (append-only history). */
-export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1];
+// M2b: version 2 adds deterministic evidence context (format/mode/context/
+// activity/studySessionRef). New events are still written at v1 unless the
+// EVIDENCE_SCHEMA_VERSION configuration explicitly selects 2.
+export const SUPPORTED_SCHEMA_VERSIONS: readonly number[] = [1, 2];
 
 /** Type guard: is `value` a supported payload schema version? */
 export function isSupportedSchemaVersion(value: unknown): value is number {

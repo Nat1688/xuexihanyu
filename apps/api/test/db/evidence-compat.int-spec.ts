@@ -25,6 +25,7 @@ import { type StudentContentReader } from '../../src/modules/student/application
 import { StudentService } from '../../src/modules/student/application/student-service';
 import { answerEvidencePublicId } from '../../src/modules/student/application/submission-pipeline';
 import { StudentConflictError } from '../../src/modules/student/domain';
+import { readLessonCompletions } from '../../src/modules/content/infrastructure/lesson-completion.reader';
 import { PrismaAnswerSessionRepository } from '../../src/modules/student/infrastructure/prisma-answer-session.repository';
 import { PrismaStudentProgressReader } from '../../src/modules/student/infrastructure/prisma-student-progress.reader';
 
@@ -49,7 +50,7 @@ describeDb('M2a cross-version evidence recovery (PostgreSQL 17)', () => {
   const courseIds: string[] = [];
   const tag = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-  function service(): StudentService {
+  function service(evidenceSchemaVersion?: 1 | 2): StudentService {
     const content: StudentContentReader = {
       listPublishedLessons: async () => [],
       listPublishedLessonItems: async () => [],
@@ -63,11 +64,16 @@ describeDb('M2a cross-version evidence recovery (PostgreSQL 17)', () => {
       mastery,
       mode: 'VI_TO_ZH',
       format: 'TYPING',
+      ...(evidenceSchemaVersion ? { evidenceSchemaVersion } : {}),
     });
   }
 
   /** Session + stored submission + a deterministic event written "by another version", unlinked. */
-  async function f2(outcome: 'correct' | 'incorrect', metadata: Record<string, string>) {
+  async function f2(
+    outcome: 'correct' | 'incorrect',
+    metadata: Record<string, string>,
+    existingVersion: 1 | 2 | null = 2,
+  ) {
     const suffix = tag();
     const actor = await prisma.user.create({
       data: { login: `m2a-${suffix}`, loginNormalized: `m2a-${suffix}` },
@@ -114,20 +120,26 @@ describeDb('M2a cross-version evidence recovery (PostgreSQL 17)', () => {
     });
     const eventPublicId = answerEvidencePublicId(session.publicId);
     // Written directly, as a future/rolled-back version would have written it.
-    await prisma.learningEvent.create({
-      data: {
-        publicId: eventPublicId,
-        schemaVersion: 2,
-        type: 'ANSWER_SUBMITTED',
-        actorId: actor.id,
-        lessonId: lesson.id,
-        learningItemId: item.id,
-        exerciseRef: session.publicId,
-        occurredAt: stored.createdAt,
-        metadata: { outcome, ...metadata },
-      },
-    });
-    return { actorPublicId: actor.publicId, sessionPublicId: session.publicId, eventPublicId };
+    if (existingVersion !== null)
+      await prisma.learningEvent.create({
+        data: {
+          publicId: eventPublicId,
+          schemaVersion: existingVersion ?? 1,
+          type: 'ANSWER_SUBMITTED',
+          actorId: actor.id,
+          lessonId: lesson.id,
+          learningItemId: item.id,
+          exerciseRef: session.publicId,
+          occurredAt: stored.createdAt,
+          metadata: { outcome, ...metadata },
+        },
+      });
+    return {
+      actorPublicId: actor.publicId,
+      sessionPublicId: session.publicId,
+      lessonPublicId: lesson.publicId,
+      eventPublicId,
+    };
   }
 
   afterAll(async () => {
@@ -202,5 +214,51 @@ describeDb('M2a cross-version evidence recovery (PostgreSQL 17)', () => {
     });
     expect(link.learningEventPublicId).toBeNull();
     expect(await prisma.learningEvent.count({ where: { exerciseRef: f.sessionPublicId } })).toBe(1);
+  });
+
+  it('M2b: a v2-configured pipeline writes the deterministic v2 payload; completion and mastery read it', async () => {
+    const f = await f2('correct', {}, null);
+    const result = await service(2).recoverResult(
+      { publicId: f.actorPublicId, roles: ['STUDENT'] },
+      f.sessionPublicId,
+      NOW,
+    );
+    expect(result.integrityStatus).toBe('COMPLETE');
+    const row = await prisma.learningEvent.findUniqueOrThrow({
+      where: { publicId: f.eventPublicId },
+    });
+    expect(row.schemaVersion).toBe(2);
+    expect(row.metadata).toEqual({
+      outcome: 'correct',
+      format: 'TYPING',
+      mode: 'VI_TO_ZH',
+      context: 'PRACTICE',
+    });
+    const completion = await readLessonCompletions(prisma, [
+      { studentId: f.actorPublicId, lessonId: f.lessonPublicId },
+    ]);
+    expect([...completion.values()][0]).toEqual({ total: 1, correct: 1, completed: true });
+    const [projection] = await prisma.masteryProjection.findMany({
+      where: { actor: { publicId: f.actorPublicId } },
+    });
+    expect(projection).toMatchObject({ state: 'LEARNING', ruleVersion: 1 });
+  });
+
+  it('M2b: a v2 writer adopts an existing legacy v1 event unchanged (mixed-version deployment)', async () => {
+    const f = await f2('correct', {}, 1);
+    const before = await prisma.learningEvent.findUniqueOrThrow({
+      where: { publicId: f.eventPublicId },
+    });
+    const result = await service(2).recoverResult(
+      { publicId: f.actorPublicId, roles: ['STUDENT'] },
+      f.sessionPublicId,
+      NOW,
+    );
+    expect(result.integrityStatus).toBe('COMPLETE');
+    const after = await prisma.learningEvent.findUniqueOrThrow({
+      where: { publicId: f.eventPublicId },
+    });
+    expect(after).toEqual(before);
+    expect(after.schemaVersion).toBe(1);
   });
 });

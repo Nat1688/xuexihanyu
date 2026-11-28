@@ -38,6 +38,12 @@ export const METADATA_KEY_TYPES = {
   feedbackCode: 'string',
   /** Bounded client interaction source token (short token). */
   source: 'string',
+  /** M2b (schemaVersion 2 only): evidence context — PRACTICE | ASSESSMENT. */
+  context: 'string',
+  /** M2b (schemaVersion 2 only): producing activity — TODAY | ASSIGNMENT | LEARN | TEST. */
+  activity: 'string',
+  /** M2b (schemaVersion 2 only): public id of the grouping study session. */
+  studySessionRef: 'string',
 } as const;
 
 export type MetadataKey = keyof typeof METADATA_KEY_TYPES;

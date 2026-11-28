@@ -87,6 +87,40 @@ export interface SubmissionPipelineDeps {
   readonly sessions: Pick<AnswerSessionRepository, 'linkEvent'>;
   readonly events: LearningEventService;
   readonly mastery: MasteryService;
+  /**
+   * M2b: evidence payload version to WRITE (default 1). Selected by the
+   * `EVIDENCE_SCHEMA_VERSION` configuration; v1 keeps the CP-05 payload exactly.
+   */
+  readonly evidenceSchemaVersion?: 1 | 2;
+}
+
+/** M2b: optional evidence context for v2 payloads (study sessions set it). */
+export interface SubmissionEvidenceContext {
+  readonly context: 'PRACTICE' | 'ASSESSMENT';
+  readonly activity?: 'TODAY' | 'ASSIGNMENT' | 'LEARN' | 'TEST';
+  readonly studySessionRef?: string;
+}
+
+/**
+ * The deterministic metadata for one submission. v1 is exactly `{ outcome }`.
+ * v2 adds the answer format and mode from the immutable question snapshot and
+ * the evidence context (default PRACTICE), so every retry reproduces it.
+ */
+export function submissionEvidenceMetadata(
+  version: 1 | 2,
+  session: Pick<AnswerSessionRecord, 'format' | 'mode'>,
+  outcome: 'correct' | 'incorrect',
+  context?: SubmissionEvidenceContext,
+): Record<string, string> {
+  if (version === 1) return { outcome };
+  return {
+    outcome,
+    format: session.format,
+    mode: session.mode,
+    context: context?.context ?? 'PRACTICE',
+    ...(context?.activity ? { activity: context.activity } : {}),
+    ...(context?.studySessionRef ? { studySessionRef: context.studySessionRef } : {}),
+  };
 }
 
 export class SubmissionPipeline {
@@ -101,22 +135,25 @@ export class SubmissionPipeline {
     session: AnswerSessionRecord,
     submission: AnswerSubmissionRecord,
     now: Date,
+    evidenceContext?: SubmissionEvidenceContext,
   ): Promise<AnswerSubmissionRecord> {
     let completed = submission;
     if (!submission.learningEventPublicId) {
       const publicId = answerEvidencePublicId(session.publicId);
       const outcome = submission.correct ? 'correct' : 'incorrect';
+      const schemaVersion = this.deps.evidenceSchemaVersion ?? 1;
       let event: { readonly publicId: string };
       try {
         event = await this.deps.events.record({
           publicId,
           type: 'ANSWER_SUBMITTED',
+          schemaVersion,
           actorPublicId,
           occurredAt: submission.createdAt,
           lessonPublicId: session.lessonPublicId,
           learningItemPublicId: session.learningItemPublicId,
           exerciseRef: session.publicId,
-          metadata: { outcome },
+          metadata: submissionEvidenceMetadata(schemaVersion, session, outcome, evidenceContext),
         });
       } catch (error) {
         if (!(error instanceof LearningEventConflictError)) throw error;

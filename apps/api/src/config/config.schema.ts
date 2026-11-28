@@ -107,6 +107,9 @@ export const serverConfigSchema = z
       .positive('SESSION_TTL_MINUTES must be > 0'),
     CSRF_SECRET: requiredNonEmpty('CSRF_SECRET'),
     LC03B_PREVIEW_ENABLED: z.enum(['true', 'false']).optional(),
+    // M2b: learning-evidence payload version to WRITE. Optional; absent = '1'
+    // (CP-05 payload). '2' adds deterministic format/mode/context metadata.
+    EVIDENCE_SCHEMA_VERSION: z.enum(['1', '2']).optional(),
   })
   .strict();
 

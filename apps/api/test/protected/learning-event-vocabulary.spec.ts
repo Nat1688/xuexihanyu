@@ -61,10 +61,14 @@ describe('learning-event vocabulary (CP-03)', () => {
     expect(CURRENT_SCHEMA_VERSION).toBe(1);
     expect(SUPPORTED_SCHEMA_VERSIONS).toContain(1);
     expect(isSupportedSchemaVersion(1)).toBe(true);
+    // M2b (approved contract change): version 2 is readable/writable; NEW events
+    // still default to version 1 unless configuration selects 2.
+    expect(SUPPORTED_SCHEMA_VERSIONS).toEqual([1, 2]);
+    expect(isSupportedSchemaVersion(2)).toBe(true);
     expect(validateSchemaVersion(CURRENT_SCHEMA_VERSION)).toBe(CURRENT_SCHEMA_VERSION);
   });
 
-  it.each([0, 2, -1, 1.5, '1', null, undefined, NaN])(
+  it.each([0, 3, -1, 1.5, '1', '2', null, undefined, NaN])(
     'rejects the unsupported version %p',
     (value) => {
       expect(isSupportedSchemaVersion(value)).toBe(false);

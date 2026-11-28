@@ -62,7 +62,14 @@ export const SERVER_CONFIG_KEYS: readonly string[] = [
   'SESSION_TTL_MINUTES',
   'CSRF_SECRET',
   'LC03B_PREVIEW_ENABLED',
+  'EVIDENCE_SCHEMA_VERSION',
 ];
+
+/** Keys that may be absent (feature switches with a safe default). */
+const OPTIONAL_KEYS: ReadonlySet<string> = new Set([
+  'LC03B_PREVIEW_ENABLED',
+  'EVIDENCE_SCHEMA_VERSION',
+]);
 
 const KNOWN_KEY_SET: ReadonlySet<string> = new Set(SERVER_CONFIG_KEYS);
 
@@ -109,7 +116,7 @@ export function loadServerConfig(
   const missing: string[] = [];
   for (const key of SERVER_CONFIG_KEYS) {
     const value = raw[key];
-    if (key !== 'LC03B_PREVIEW_ENABLED' && (value === undefined || value === '')) missing.push(key);
+    if (!OPTIONAL_KEYS.has(key) && (value === undefined || value === '')) missing.push(key);
   }
 
   const result = serverConfigSchema.safeParse(raw);

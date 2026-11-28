@@ -145,6 +145,8 @@ export interface StudentServiceDeps {
   readonly mode?: ExerciseMode;
   /** Distractors per multiple-choice exercise (best effort). */
   readonly distractors?: number;
+  /** M2b: evidence schema version to write (default 1; configuration-selected). */
+  readonly evidenceSchemaVersion?: 1 | 2;
 }
 
 /** One queue candidate: a published item + its derivation state. */

@@ -16,6 +16,7 @@
  */
 export * from './event-metadata';
 export * from './event-ordering';
+export * from './evidence-version-policy';
 export * from './learning-event';
 export * from './learning-event-errors';
 export * from './learning-event-type';
