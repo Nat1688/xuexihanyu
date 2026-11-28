@@ -138,6 +138,8 @@ const ALLOWLIST_TEST_FILES = new Set([
   'apps/api/test/db/bootstrap-admin.int-spec.ts',
   'apps/api/test/protected/student-service.spec.ts',
   'apps/api/test/protected/student-loop.e2e-spec.ts',
+  // M1 SubmissionPipeline — synthetic, inert submission-token fixture only.
+  'apps/api/test/protected/submission-pipeline.spec.ts',
   // CP-06 teacher MVP — synthetic, inert fixtures only.
   'apps/api/test/protected/teacher-policy.spec.ts',
   'apps/api/test/protected/teacher-service.spec.ts',

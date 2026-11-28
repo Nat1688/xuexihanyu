@@ -26,7 +26,6 @@
  * unscoped cross-learner read.
  */
 import { ContentValidationError } from '../../content/domain/content-errors';
-import { createHash } from 'node:crypto';
 import {
   answerFieldOf,
   evaluateAnswer,
@@ -39,13 +38,11 @@ import {
 } from '../../exercise/domain';
 import { type ExerciseService } from '../../exercise/application/exercise-service';
 import { type LearningEventService } from '../../learning-events/application/learning-event-service';
-import { LearningEventConflictError } from '../../learning-events/domain';
 import { type MasteryService } from '../../mastery/application/mastery-service';
 import { type MasteryState } from '../../mastery/domain';
 import {
   SESSION_TTL_MINUTES,
   StudentAlreadyAnsweredError,
-  StudentConflictError,
   StudentInvalidAnswerError,
   StudentInvalidTokenError,
   StudentNoContentError,
@@ -68,7 +65,12 @@ import {
   type StudentLessonItem,
   type StudentProgressReader,
 } from './student-ports';
+import { SubmissionPipeline } from './submission-pipeline';
 import { type Role } from '../../identity/domain/role';
+
+// M1: the evidence id algorithm lives with the shared SubmissionPipeline; it is
+// re-exported here so existing import sites keep working unchanged.
+export { answerEvidencePublicId } from './submission-pipeline';
 
 /** The authenticated caller of the student surface. */
 export interface ActorContext {
@@ -129,23 +131,6 @@ export interface ResultView {
   };
 }
 
-/** Stable UUIDv5 evidence id for one answer session (retry/concurrency key). */
-export function answerEvidencePublicId(sessionPublicId: string): string {
-  const namespace = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');
-  const digest = createHash('sha1')
-    .update(namespace)
-    .update(`xuexihanyu:answer-submitted:${sessionPublicId}`, 'utf8')
-    .digest()
-    .subarray(0, 16);
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = digest.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(
-    16,
-    20,
-  )}-${hex.slice(20)}`;
-}
-
 /** Dependencies (injectable; no Nest decorators so unit tests stay trivial). */
 export interface StudentServiceDeps {
   readonly content: StudentContentReader;
@@ -182,7 +167,14 @@ function toFeedbackCode(feedback: string): 'CORRECT' | 'INCORRECT' {
 }
 
 export class StudentService {
-  constructor(private readonly deps: StudentServiceDeps) {}
+  /** M1: the shared durable submission suffix, composed from the same deps. */
+  private readonly pipeline: SubmissionPipeline;
+
+  constructor(private readonly deps: StudentServiceDeps) {
+    // The SAME deps object is shared, so collaborators are resolved at call
+    // time exactly as before the extraction (test doubles keep intercepting).
+    this.pipeline = new SubmissionPipeline(deps);
+  }
 
   /** Assert the caller may use the student surface (same refusal for non-students). */
   private assertStudent(actor: ActorContext): void {
@@ -459,36 +451,8 @@ export class StudentService {
     submission: AnswerSubmissionRecord,
     now: Date,
   ): Promise<AnswerSubmissionRecord> {
-    let completed = submission;
-    if (!submission.learningEventPublicId) {
-      let event;
-      try {
-        event = await this.deps.events.record({
-          publicId: answerEvidencePublicId(session.publicId),
-          type: 'ANSWER_SUBMITTED',
-          actorPublicId: actor.publicId,
-          occurredAt: submission.createdAt,
-          lessonPublicId: session.lessonPublicId,
-          learningItemPublicId: session.learningItemPublicId,
-          exerciseRef: session.publicId,
-          metadata: { outcome: submission.correct ? 'correct' : 'incorrect' },
-        });
-      } catch (error) {
-        if (error instanceof LearningEventConflictError) {
-          throw new StudentConflictError('Stored learning evidence conflicts with this result');
-        }
-        throw error;
-      }
-      await this.deps.sessions.linkEvent(
-        session.publicId,
-        submission.submissionToken,
-        event.publicId,
-      );
-      completed = { ...submission, learningEventPublicId: event.publicId };
-    }
-
-    await this.deps.mastery.deriveForActor(actor.publicId, now);
-    return completed;
+    // M1: delegated verbatim to the shared SubmissionPipeline.
+    return this.pipeline.complete(actor.publicId, session, submission, now);
   }
 
   /**

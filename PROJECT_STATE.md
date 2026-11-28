@@ -1,5 +1,26 @@
 # XueXiHanyu — Current project state
 
+## Study Engine implementation (Quizlet-inspired Study Set / Learn / Test) — local branch `claude/quizlet-study-engine`
+
+Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed, not merged, not deployed.**
+
+- **Baseline:** `37a5a4a1a512d6959d59af665614f19852a83faa` (`release/production-baseline-20261127`). M0 (accepted
+  28/11/2026) verified it against production read-only: Web assets byte-identical (112/113, `50x.html` is nginx),
+  running API frozen source content-identical (184/184 files), 12 migrations applied, 0 unlinked submissions.
+- **Deferred:** migration `20261126100000_dictionary_internal_sources` and all DICT-IMPORT work
+  (`codex/dict-import-compatibility` worktree, 94 uncommitted changes) and commit `7572b9e` — preserved, not
+  applied. Any new migration must be ordered after `20261126100000` and verified compatible with it.
+- **Process:** GitHub Spec Kit (`.specify/`, constitution derived from `AGENTS.md`), one `specs/NNN-*` contract per milestone.
+- **Roadmap:** M1 ✅ · M2a · M2b · M2c · M3 · M4 · M5 · M6 · M7 · M8 · M9 (M10 out of scope). Learn and mastery v2
+  stay disabled in production until staging/operational acceptance; production mastery rebuild not authorized.
+- **M1 (done):** behaviour-preserving `SubmissionPipeline` extraction (`specs/001-m1-submission-pipeline/`).
+  API 840/840 (M0 831 + 9 new), Web 131/131, integration 74/74 (0 skipped) on isolated PostgreSQL 17.11,
+  format/lint/typecheck/build/secret-scan PASS. No migration, API, evidence or mastery change.
+- **Known baseline risk (measured in M0):** mastery derive costs 3N+7I+5 queries; p50 0.4 s @100 → 9.2 s
+  @10k events; 15/30 concurrent derives exceeded `maxWait`. Must be fixed (M5, O1/O2) before Learn is enabled.
+
+---
+
 Updated 27/11/2026 (Asia/Saigon) by REL-01 production source reconciliation.
 
 - **Canonical branch:** `release/production-baseline-20261127` on GitHub. It contains the exact source of
