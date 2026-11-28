@@ -11,7 +11,7 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   (`codex/dict-import-compatibility` worktree, 94 uncommitted changes) and commit `7572b9e` — preserved, not
   applied. Any new migration must be ordered after `20261126100000` and verified compatible with it.
 - **Process:** GitHub Spec Kit (`.specify/`, constitution derived from `AGENTS.md`), one `specs/NNN-*` contract per milestone.
-- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 ✅ · M4 ✅ · M5 ✅ · M6 ✅ · M7 ✅ · M8 ✅ · M9 (M10 out of scope). Learn and mastery v2
+- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 ✅ · M4 ✅ · M5 ✅ · M6 ✅ · M7 ✅ · M8 ✅ · M9 ✅ (M10 out of scope). Learn and mastery v2
   stay disabled in production until staging/operational acceptance; production mastery rebuild not authorized.
 - **M1 (done):** behaviour-preserving `SubmissionPipeline` extraction (`specs/001-m1-submission-pipeline/`).
   API 840/840 (M0 831 + 9 new), Web 131/131, integration 74/74 (0 skipped) on isolated PostgreSQL 17.11,
@@ -57,9 +57,15 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   report (roster-only, constant queries; Learn / Test score / mastery / accuracy separate; weak-item rule);
   targeted Learn/Test from weak items via validated `focusItemIds`; student lesson progress. No migration.
   API 969/969, Web 143/143, integration 112/112 (19 suites), browser 11/11.
+- **M9 (done locally):** regression + upgrade rehearsal + handoff (`specs/011-m9-staging-handoff/`,
+  `docs/Review/QUIZLET-STUDY-ENGINE-HANDOFF.md`). All suites green; browser harnesses identical to the
+  `37a5a4a` baseline (pre-existing failures unchanged), `learn-realstack` 11/11; production-schema upgrade
+  rehearsal PASS (31/31 tables unchanged, legacy completion 6/6, flags-off smoke); `mastery-replay.cjs`
+  switch/rollback verified. **Awaiting PO:** push/PR, staging deploy, shadow on a staging copy, flag
+  enablement.
 - **Browser harness baseline:** of 12 synthetic-API harnesses, 5 pass and 6 fail identically on pristine
   `37a5a4a` (pre-existing drift vs the current UI); learning-tools is flaky on both. The 3 realstack harnesses
-  are pending for M9.
+  were run in M9 and fail identically on pristine `37a5a4a` (pre-existing).
 - **Known baseline risk (measured in M0):** mastery derive costs 3N+7I+5 queries; p50 0.4 s @100 → 9.2 s
   @10k events; 15/30 concurrent derives exceeded `maxWait`. **Resolved in M5** (11 queries per submission; 30/30).
 
