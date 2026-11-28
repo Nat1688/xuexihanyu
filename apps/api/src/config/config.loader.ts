@@ -64,6 +64,7 @@ export const SERVER_CONFIG_KEYS: readonly string[] = [
   'LC03B_PREVIEW_ENABLED',
   'EVIDENCE_SCHEMA_VERSION',
   'LEARN_ENABLED',
+  'MASTERY_RULE_VERSION',
 ];
 
 /** Keys that may be absent (feature switches with a safe default). */
@@ -71,6 +72,7 @@ const OPTIONAL_KEYS: ReadonlySet<string> = new Set([
   'LC03B_PREVIEW_ENABLED',
   'EVIDENCE_SCHEMA_VERSION',
   'LEARN_ENABLED',
+  'MASTERY_RULE_VERSION',
 ]);
 
 const KNOWN_KEY_SET: ReadonlySet<string> = new Set(SERVER_CONFIG_KEYS);

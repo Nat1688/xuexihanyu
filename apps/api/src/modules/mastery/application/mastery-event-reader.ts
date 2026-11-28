@@ -20,6 +20,16 @@ export interface MasteryEventReader {
   listByActor(actorPublicId: string): Promise<StoredLearningEvent[]>;
 
   /**
+   * M5 (O2): one actor's events for the given items only, same deterministic
+   * order and complete history per item. Optional; the service falls back to
+   * filtering {@link listByActor}.
+   */
+  listByActorItems?(
+    actorPublicId: string,
+    learningItemPublicIds: readonly string[],
+  ): Promise<StoredLearningEvent[]>;
+
+  /**
    * Return ALL events for a full rebuild, in DETERMINISTIC order (`occurredAt`,
    * then stable public id). Used only by the explicit rebuild command.
    */

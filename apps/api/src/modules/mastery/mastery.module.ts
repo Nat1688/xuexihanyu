@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 
+import { SERVER_CONFIG } from '../../config/config.module';
+import { type ServerConfig } from '../../config/config.schema';
+
 import { MasteryService } from './application/mastery-service';
 import { MASTERY_EVENT_READER, MASTERY_PROJECTION_REPOSITORY } from './application/tokens';
 import { PrismaMasteryDerivationLock } from './infrastructure/prisma-mastery-derivation.lock';
@@ -48,10 +51,27 @@ import { PrismaMasteryProjectionRepository } from './infrastructure/prisma-maste
         events: PrismaMasteryEventReader,
         projections: PrismaMasteryProjectionRepository,
         lock: PrismaMasteryDerivationLock,
-      ) => new MasteryService({ events, projections, lock }),
-      inject: [MASTERY_EVENT_READER, MASTERY_PROJECTION_REPOSITORY, PrismaMasteryDerivationLock],
+        config?: Readonly<ServerConfig> | null,
+      ) =>
+        new MasteryService({
+          events,
+          projections,
+          lock,
+          ruleVersion: masteryRuleVersionFrom(config),
+        }),
+      inject: [
+        MASTERY_EVENT_READER,
+        MASTERY_PROJECTION_REPOSITORY,
+        PrismaMasteryDerivationLock,
+        { token: SERVER_CONFIG, optional: true },
+      ],
     },
   ],
   exports: [MasteryService],
 })
 export class MasteryModule {}
+
+/** M5: rule v2 is derived ONLY when explicitly configured; default stays rule v1. */
+export function masteryRuleVersionFrom(config?: Readonly<ServerConfig> | null): 1 | 2 {
+  return config?.MASTERY_RULE_VERSION === '2' ? 2 : 1;
+}

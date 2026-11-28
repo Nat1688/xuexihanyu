@@ -165,16 +165,29 @@ export class PrismaMasteryProjectionRepository implements MasteryProjectionRepos
     client: MasteryPrismaClient,
     projections: readonly MasteryProjection[],
   ): Promise<number> {
+    if (projections.length === 0) return 0;
+    // O4 (M5): resolve all keys with two batched reads, then one upsert per row.
+    const actorPublicIds = [...new Set(projections.map((p) => p.actorPublicId))];
+    const itemPublicIds = [...new Set(projections.map((p) => p.learningItemPublicId))];
+    const [actors, items] = await Promise.all([
+      client.user.findMany({
+        where: { publicId: { in: actorPublicIds } },
+        select: { id: true, publicId: true },
+      }),
+      client.learningItem.findMany({
+        where: { publicId: { in: itemPublicIds } },
+        select: { id: true, publicId: true },
+      }),
+    ]);
+    const actorIds = new Map(actors.map((a) => [a.publicId, a.id]));
+    const itemIds = new Map(items.map((i) => [i.publicId, i.id]));
+
     let written = 0;
     for (const projection of projections) {
-      const keys = await this.resolveKeys(
-        {
-          actorPublicId: projection.actorPublicId,
-          learningItemPublicId: projection.learningItemPublicId,
-        },
-        client,
-      );
-      if (!keys) continue;
+      const actorId = actorIds.get(projection.actorPublicId);
+      const learningItemId = itemIds.get(projection.learningItemPublicId);
+      if (!actorId || !learningItemId) continue;
+      const keys = { actorId, learningItemId };
       const data = {
         state: validateMasteryState(projection.state),
         dueAt: projection.dueAt,
@@ -189,6 +202,7 @@ export class PrismaMasteryProjectionRepository implements MasteryProjectionRepos
         where: { actorId_learningItemId: keys },
         create: { ...keys, ...data },
         update: data,
+        select: { id: true },
       });
       written += 1;
     }

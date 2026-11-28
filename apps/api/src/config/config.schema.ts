@@ -112,6 +112,8 @@ export const serverConfigSchema = z
     EVIDENCE_SCHEMA_VERSION: z.enum(['1', '2']).optional(),
     // M4: Learn study sessions. Optional; absent = disabled (production default).
     LEARN_ENABLED: z.enum(['true', 'false']).optional(),
+    // M5: mastery rule version to DERIVE at. Optional; absent = '1' (CP-04 rule).
+    MASTERY_RULE_VERSION: z.enum(['1', '2']).optional(),
   })
   .strict();
 

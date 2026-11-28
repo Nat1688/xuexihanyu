@@ -368,7 +368,10 @@ describe('StudentService — RESULT', () => {
     expect(result.correct).toBe(true);
     expect(result.feedback).toBe('CORRECT');
     expect(events.record).toHaveBeenCalledTimes(1);
-    expect(mastery.deriveForActor).toHaveBeenCalledWith(ACTOR.publicId, NOW);
+    // M5 (O2): only the answered item is re-folded (complete history, under the actor lock).
+    expect(mastery.deriveForActor).toHaveBeenCalledWith(ACTOR.publicId, NOW, {
+      learningItemPublicIds: ['i1'],
+    });
     expect(progress.deriveCalls).toBe(1);
     expect(result.next.completedToday).toBe(0);
   });

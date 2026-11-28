@@ -53,7 +53,11 @@
 import { type MasteryState } from './mastery-state';
 import { computeDueAt } from './review-schedule';
 import { CURRENT_RULE_VERSION, validateRuleVersion } from './mastery-rule-version';
-import { MasteryUnkeyableEventError, MasteryValidationError } from './mastery-errors';
+import {
+  MasteryRuleVersionError,
+  MasteryUnkeyableEventError,
+  MasteryValidationError,
+} from './mastery-errors';
 
 /** Consecutive correct answers required to reach FAMILIAR (rule v1). */
 export const FAMILIAR_THRESHOLD = 2;
@@ -150,6 +154,17 @@ interface BuildInput {
   lastEventPublicId: string | null;
   recomputedAt: Date;
   ruleVersion: number;
+}
+
+/** Inputs for {@link buildDerivedProjection} (shared by every rule version). */
+export type DerivedProjectionInput = BuildInput;
+
+/**
+ * Assemble a frozen projection with the shared v1 review schedule. Exported so
+ * later rule versions reuse the identical schedule and shape (M5).
+ */
+export function buildDerivedProjection(input: DerivedProjectionInput): MasteryProjection {
+  return buildProjection(input);
 }
 
 /** Assemble a frozen projection, deriving `dueAt` from the state + anchor. */
@@ -281,6 +296,9 @@ export function deriveProjection(
   ruleVersion: number = CURRENT_RULE_VERSION,
 ): MasteryProjection {
   const version = validateRuleVersion(ruleVersion);
+  // This reducer IS rule v1; another version must go through its own reducer
+  // (see `deriveProjectionForRule`), never be mislabeled with v1 semantics.
+  if (version !== 1) throw new MasteryRuleVersionError(version);
   let projection = initialProjection(actorPublicId, learningItemPublicId, version);
   for (const event of orderedEvents) {
     if (event.refs.learningItemPublicId !== learningItemPublicId) continue;

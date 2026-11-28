@@ -27,8 +27,10 @@
 import { orderEvents } from '../../learning-events/domain';
 import { type StoredLearningEvent } from '../../learning-events/domain';
 import {
-  deriveProjection,
+  CURRENT_RULE_VERSION,
+  deriveProjectionForRule,
   groupKeyedEvents,
+  validateRuleVersion,
   type MasteryEvidenceEvent,
   type MasteryProjection,
 } from '../domain';
@@ -41,23 +43,52 @@ export interface MasteryServiceDeps {
   readonly projections: MasteryProjectionRepository;
   /** Production supplies a PostgreSQL-backed cross-process actor lock. */
   readonly lock: MasteryDerivationLock;
+  /**
+   * M5: rule version projections are derived and written at. Absent = the
+   * default ({@link CURRENT_RULE_VERSION}, i.e. 1). Selected by configuration.
+   */
+  readonly ruleVersion?: number;
+}
+
+/** M5 options for {@link MasteryService.deriveForActor}. */
+export interface DeriveOptions {
+  /**
+   * Item-scoped refold (O2): re-fold ONLY these items, each from its complete
+   * ordered evidence (never a timestamp cursor, so delayed evidence stays
+   * correct). Absent = every item of the actor (the CP-04 behavior).
+   */
+  readonly learningItemPublicIds?: readonly string[];
 }
 
 export class MasteryService {
-  constructor(private readonly deps: MasteryServiceDeps) {}
+  private readonly ruleVersion: number;
+
+  constructor(private readonly deps: MasteryServiceDeps) {
+    this.ruleVersion = validateRuleVersion(deps.ruleVersion ?? CURRENT_RULE_VERSION);
+  }
+
+  /** The rule version this service derives at (exposed for audit/tests). */
+  get activeRuleVersion(): number {
+    return this.ruleVersion;
+  }
 
   /**
    * Derive one actor under the configured cross-process lock. Each item is
    * re-folded from all ordered evidence so delayed historical events cannot be
    * skipped. Idempotent and deterministic. Read-only over events.
    */
-  async deriveForActor(actorPublicId: string, recomputedAt: Date): Promise<MasteryProjection[]> {
+  async deriveForActor(
+    actorPublicId: string,
+    recomputedAt: Date,
+    options: DeriveOptions = {},
+  ): Promise<MasteryProjection[]> {
     return this.deps.lock.runExclusive(actorPublicId, (resources) =>
       this.deriveForActorUnlocked(
         actorPublicId,
         recomputedAt,
         resources.events,
         resources.projections,
+        options.learningItemPublicIds,
       ),
     );
   }
@@ -67,8 +98,20 @@ export class MasteryService {
     recomputedAt: Date,
     eventsReader: MasteryEventReader,
     projectionRepository: MasteryProjectionRepository,
+    itemPublicIds?: readonly string[],
   ): Promise<MasteryProjection[]> {
-    const events = orderEvents(await eventsReader.listByActor(actorPublicId));
+    let raw: StoredLearningEvent[];
+    if (itemPublicIds === undefined) {
+      raw = await eventsReader.listByActor(actorPublicId);
+    } else if (eventsReader.listByActorItems) {
+      raw = await eventsReader.listByActorItems(actorPublicId, itemPublicIds);
+    } else {
+      const wanted = new Set(itemPublicIds);
+      raw = (await eventsReader.listByActor(actorPublicId)).filter(
+        (e) => !!e.refs.learningItemPublicId && wanted.has(e.refs.learningItemPublicId),
+      );
+    }
+    const events = orderEvents(raw);
     const groups = groupKeyedEvents(asEvidence(events));
 
     const results: MasteryProjection[] = [];
@@ -77,14 +120,18 @@ export class MasteryService {
       // Re-fold the complete ordered group. An event may be appended late with
       // its original historical occurredAt, so a timestamp cursor alone cannot
       // distinguish it from evidence already folded on an earlier pass.
-      const projection = deriveProjection(
-        actorPublicId,
-        group.learningItemPublicId,
-        group.events,
-        recomputedAt,
+      results.push(
+        deriveProjectionForRule(
+          this.ruleVersion,
+          actorPublicId,
+          group.learningItemPublicId,
+          group.events,
+          recomputedAt,
+        ),
       );
-      results.push(await projectionRepository.replace(projection));
     }
+    // O4: one batched write (keys resolved once) instead of a round-trip set per item.
+    await projectionRepository.replaceMany(results);
     return results;
   }
 
@@ -94,10 +141,14 @@ export class MasteryService {
    * "rebuild scoped to an actor equals incremental".
    */
   async replay(actorPublicId: string, recomputedAt: Date): Promise<MasteryProjection[]> {
-    const events = orderEvents(await this.deps.events.listByActor(actorPublicId));
-    const projections = this.deriveAll(asEvidence(events), recomputedAt);
-    await this.deps.projections.replaceMany(projections);
-    return projections;
+    // M5: replay runs under the same actor lock as deriveForActor, so a rule
+    // version switch / rollback can never interleave with a live submission.
+    return this.deps.lock.runExclusive(actorPublicId, async (resources) => {
+      const events = orderEvents(await resources.events.listByActor(actorPublicId));
+      const projections = this.deriveAll(asEvidence(events), recomputedAt);
+      await resources.projections.replaceMany(projections);
+      return projections;
+    });
   }
 
   /**
@@ -137,7 +188,8 @@ export class MasteryService {
     const out: MasteryProjection[] = [];
     for (const group of groups.values()) {
       out.push(
-        deriveProjection(
+        deriveProjectionForRule(
+          this.ruleVersion,
           group.actorPublicId,
           group.learningItemPublicId,
           group.events,

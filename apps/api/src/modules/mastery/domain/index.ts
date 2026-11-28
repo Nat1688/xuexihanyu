@@ -9,3 +9,5 @@ export * from './mastery-state';
 export * from './mastery-rule-version';
 export * from './review-schedule';
 export * from './mastery-projection';
+export * from './mastery-rule-v2';
+export * from './mastery-rules';

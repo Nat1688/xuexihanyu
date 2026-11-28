@@ -192,7 +192,11 @@ export class SubmissionPipeline {
       completed = { ...submission, learningEventPublicId: event.publicId };
     }
 
-    await this.deps.mastery.deriveForActor(actorPublicId, now);
+    // O2 (M5): only this answer's item can change; it is re-folded from its
+    // complete ordered history under the actor lock (late evidence stays exact).
+    await this.deps.mastery.deriveForActor(actorPublicId, now, {
+      learningItemPublicIds: [session.learningItemPublicId],
+    });
     return completed;
   }
 }

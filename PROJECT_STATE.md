@@ -11,7 +11,7 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   (`codex/dict-import-compatibility` worktree, 94 uncommitted changes) and commit `7572b9e` — preserved, not
   applied. Any new migration must be ordered after `20261126100000` and verified compatible with it.
 - **Process:** GitHub Spec Kit (`.specify/`, constitution derived from `AGENTS.md`), one `specs/NNN-*` contract per milestone.
-- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 ✅ · M4 ✅ · M5 · M6 · M7 · M8 · M9 (M10 out of scope). Learn and mastery v2
+- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 ✅ · M4 ✅ · M5 ✅ · M6 · M7 · M8 · M9 (M10 out of scope). Learn and mastery v2
   stay disabled in production until staging/operational acceptance; production mastery rebuild not authorized.
 - **M1 (done):** behaviour-preserving `SubmissionPipeline` extraction (`specs/001-m1-submission-pipeline/`).
   API 840/840 (M0 831 + 9 new), Web 131/131, integration 74/74 (0 skipped) on isolated PostgreSQL 17.11,
@@ -38,11 +38,16 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   re-queue, done = 2 correct incl. 1 typed, 50 items / 200 questions / 24 h), `/student/study` API behind
   `LEARN_ENABLED` (unset = disabled), shared SubmissionPipeline with LEARN context, legacy endpoints isolated.
   API 895/895, Web 133/133, integration 90/90 (15 suites).
+- **M5 (done):** mastery rule v2 + derive performance (`specs/007-m5-mastery-v2-performance/`). Rule v2 is
+  behind `MASTERY_RULE_VERSION` (unset = 1) with the approved constants (+07:00 day, demotion off); 15/15
+  vectors pass; I1 holds (0 differences on 10,000 legacy pairs in shadow). O1/O2/O4 + migration 16 (index).
+  Per-submission derive: 11 queries, constant in N (M0: 3N+7I+5); 30 concurrent learners 30/30 (M0: 15/30
+  failed). Replay now runs under the actor lock. API 948/948, Web 133/133, integration 96/96 (16 suites).
 - **Browser harness baseline:** of 12 synthetic-API harnesses, 5 pass and 6 fail identically on pristine
   `37a5a4a` (pre-existing drift vs the current UI); learning-tools is flaky on both. The 3 realstack harnesses
   are pending for M9.
 - **Known baseline risk (measured in M0):** mastery derive costs 3N+7I+5 queries; p50 0.4 s @100 → 9.2 s
-  @10k events; 15/30 concurrent derives exceeded `maxWait`. Must be fixed (M5, O1/O2) before Learn is enabled.
+  @10k events; 15/30 concurrent derives exceeded `maxWait`. **Resolved in M5** (11 queries per submission; 30/30).
 
 ---
 

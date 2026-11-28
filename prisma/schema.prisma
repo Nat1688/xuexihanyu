@@ -406,6 +406,8 @@ model LearningEvent {
   @@index([actorId, occurredAt])
   @@index([occurredAt, id])
   @@index([type])
+  // M5 (O2): item-scoped refold reads one (actor, item) history in fold order.
+  @@index([actorId, learningItemId, occurredAt, id])
   @@map("learning_events")
 }
 
