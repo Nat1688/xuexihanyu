@@ -11,7 +11,7 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   (`codex/dict-import-compatibility` worktree, 94 uncommitted changes) and commit `7572b9e` — preserved, not
   applied. Any new migration must be ordered after `20261126100000` and verified compatible with it.
 - **Process:** GitHub Spec Kit (`.specify/`, constitution derived from `AGENTS.md`), one `specs/NNN-*` contract per milestone.
-- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c · M3 · M4 · M5 · M6 · M7 · M8 · M9 (M10 out of scope). Learn and mastery v2
+- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 · M4 · M5 · M6 · M7 · M8 · M9 (M10 out of scope). Learn and mastery v2
   stay disabled in production until staging/operational acceptance; production mastery rebuild not authorized.
 - **M1 (done):** behaviour-preserving `SubmissionPipeline` extraction (`specs/001-m1-submission-pipeline/`).
   API 840/840 (M0 831 + 9 new), Web 131/131, integration 74/74 (0 skipped) on isolated PostgreSQL 17.11,
@@ -24,6 +24,10 @@ Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed
   (`specs/003-m2b-evidence-v2/`): versions `[1,2]`, v2-only keys `context/activity/studySessionRef`, v2 answer
   evidence requires closed-vocabulary `outcome/format/mode/context` derived from the question snapshot.
   Mastery v1/completion/teacher readers still read `outcome` only. API 870/870, Web 131/131, integration 79/79.
+- **M2c (done):** first new migration `20261128100000_m2c_history_retention` (`specs/004-m2c-history-retention/`):
+  `exercise_sessions` (actor/lesson/item) and `answer_submissions` FKs CASCADE → RESTRICT, non-destructive.
+  Verified compatible with the deferred migration13 in both apply orders (disposable DBs); whichever ships
+  first, the later release must contain both. API 876/876, Web 131/131, integration 83/83 (13 suites).
 - **Known baseline risk (measured in M0):** mastery derive costs 3N+7I+5 queries; p50 0.4 s @100 → 9.2 s
   @10k events; 15/30 concurrent derives exceeded `maxWait`. Must be fixed (M5, O1/O2) before Learn is enabled.
 

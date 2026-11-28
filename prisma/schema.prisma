@@ -520,9 +520,11 @@ model AnswerSession {
   expiresAt      DateTime           @map("expires_at") @db.Timestamptz(6)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  actor        User               @relation(fields: [actorId], references: [id], onDelete: Cascade)
-  lesson       Lesson             @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  learningItem LearningItem       @relation(fields: [learningItemId], references: [id], onDelete: Cascade)
+  // M2c retention: question snapshots are assessment history; deleting the
+  // learner, lesson or item must never silently erase them (RESTRICT).
+  actor        User               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  lesson       Lesson             @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  learningItem LearningItem       @relation(fields: [learningItemId], references: [id], onDelete: Restrict)
   submissions  AnswerSubmission[]
 
   @@index([actorId, createdAt])
@@ -555,7 +557,8 @@ model AnswerSubmission {
   learningEventPublicId String?  @map("learning_event_public_id") @db.Uuid
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  exerciseSession AnswerSession @relation(fields: [exerciseSessionId], references: [id], onDelete: Cascade)
+  // M2c retention: a submission outlives nothing silently (RESTRICT).
+  exerciseSession AnswerSession @relation(fields: [exerciseSessionId], references: [id], onDelete: Restrict)
 
   // Retained for the explicit same-token idempotency contract. The single-column
   // unique above is the stronger invariant: one effective submission/session.
@@ -780,8 +783,8 @@ model DictionaryEntry {
   @@index([pinyinCompact(ops: raw("gin_trgm_ops"))], type: Gin, map: "dictionary_pinyin_trgm")
   @@index([chinese(ops: raw("text_pattern_ops"))], map: "dictionary_zh_prefix")
   @@index([pinyinKey(ops: raw("text_pattern_ops"))], map: "dictionary_py_prefix")
-  @@map("dictionary_entries")
   @@index([updatedAt], map: "dictionary_catalog_version_idx")
+  @@map("dictionary_entries")
 }
 
 model DictionarySense {
