@@ -110,6 +110,8 @@ export const serverConfigSchema = z
     // M2b: learning-evidence payload version to WRITE. Optional; absent = '1'
     // (CP-05 payload). '2' adds deterministic format/mode/context metadata.
     EVIDENCE_SCHEMA_VERSION: z.enum(['1', '2']).optional(),
+    // M4: Learn study sessions. Optional; absent = disabled (production default).
+    LEARN_ENABLED: z.enum(['true', 'false']).optional(),
   })
   .strict();
 

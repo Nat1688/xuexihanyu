@@ -102,7 +102,8 @@ import {
         }),
     },
   ],
-  exports: [StudentService],
+  // M4: the study module reuses the content reader and question/submission repository.
+  exports: [StudentService, STUDENT_CONTENT_READER, STUDENT_SESSION_REPOSITORY],
 })
 export class StudentModule {}
 

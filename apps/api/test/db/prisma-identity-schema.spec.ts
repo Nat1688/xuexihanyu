@@ -50,6 +50,7 @@ const APPROVED_MODELS = [
   'DictionaryEntryReport', // Owner-approved DICT02.
   'DictionaryAuditEvent', // Owner-approved DICT02.
   'LearningItemSource', // Owner-approved M3 minimal DICT06 provenance.
+  'StudySession', // Owner-approved M4 study-session orchestration.
 
   'User',
   'PasswordCredential',
@@ -96,6 +97,7 @@ const APPROVED_TABLES = [
   'lessons',
   'learning_items',
   'learning_item_sources', // M3 minimal DICT06 provenance.
+  'study_sessions', // M4 study-session orchestration.
   'lesson_learning_items',
   'learning_events',
   'mastery_projections',
@@ -119,6 +121,8 @@ const APPROVED_ENUMS = [
   'MasteryState',
   'ExerciseFormatKind',
   'CourseApplicationStatus',
+  'StudySessionKind', // M4
+  'StudySessionStatus', // M4
 ];
 
 /** The only tables a migration may create, plus Prisma metadata. */

@@ -40,7 +40,7 @@ import {
 /** Prisma unique-constraint violation code. */
 const UNIQUE_VIOLATION = 'P2002';
 
-const SESSION_SELECT = {
+export const SESSION_SELECT = {
   publicId: true,
   mode: true,
   format: true,
@@ -54,7 +54,7 @@ const SESSION_SELECT = {
   actor: { select: { publicId: true } },
 } satisfies Prisma.AnswerSessionSelect;
 
-const SUBMISSION_SELECT = {
+export const SUBMISSION_SELECT = {
   submissionToken: true,
   submittedAnswer: true,
   correct: true,
@@ -65,7 +65,7 @@ const SUBMISSION_SELECT = {
   createdAt: true,
 } satisfies Prisma.AnswerSubmissionSelect;
 
-type SessionRow = Prisma.AnswerSessionGetPayload<{ select: typeof SESSION_SELECT }>;
+export type SessionRow = Prisma.AnswerSessionGetPayload<{ select: typeof SESSION_SELECT }>;
 type SubmissionRow = Prisma.AnswerSubmissionGetPayload<{ select: typeof SUBMISSION_SELECT }>;
 
 /** Options are stored as JSON; only a string array is a valid stored shape. */
@@ -75,7 +75,7 @@ function toOptions(value: Prisma.JsonValue | null): readonly string[] | null {
   return strings.length === value.length ? strings : null;
 }
 
-function toSessionRecord(row: SessionRow): AnswerSessionRecord {
+export function toSessionRecord(row: SessionRow): AnswerSessionRecord {
   if (!isExerciseMode(row.mode) || !isExerciseFormat(row.format)) {
     // Stored data our domain no longer accepts: fail closed, never guess.
     throw new StudentConflictError('Stored exercise session is not readable');
@@ -95,7 +95,7 @@ function toSessionRecord(row: SessionRow): AnswerSessionRecord {
   };
 }
 
-function toSubmissionRecord(row: SubmissionRow): AnswerSubmissionRecord {
+export function toSubmissionRecord(row: SubmissionRow): AnswerSubmissionRecord {
   return {
     submissionToken: row.submissionToken,
     submittedAnswer: row.submittedAnswer,
@@ -161,7 +161,9 @@ export class PrismaAnswerSessionRepository implements AnswerSessionRepository {
     const actorId = await this.actorId(actorPublicId);
     if (!actorId) return null;
     const row = await this.prisma.answerSession.findFirst({
-      where: { publicId, actorId },
+      // M4: questions of a study session (Learn/Test) are invisible to the
+      // legacy single-question endpoints (same 404 as an unknown id).
+      where: { publicId, actorId, studySessionId: null },
       select: SESSION_SELECT,
     });
     return row ? toSessionRecord(row) : null;
@@ -174,7 +176,8 @@ export class PrismaAnswerSessionRepository implements AnswerSessionRepository {
     const actorId = await this.actorId(actorPublicId);
     if (!actorId) return null;
     const row = await this.prisma.answerSession.findFirst({
-      where: { publicId, actorId },
+      // M4: see findByPublicId — study-session questions are not legacy exercises.
+      where: { publicId, actorId, studySessionId: null },
       select: {
         ...SESSION_SELECT,
         submissions: {

@@ -102,6 +102,7 @@ model User {
   studentTeacherNotes  TeacherNote[]        @relation("StudentTeacherNotes")
 
   learningItemSources  LearningItemSource[] @relation("LearningItemSourceCreatedBy")
+  studySessions        StudySession[]
   courseApplications   CourseApplication[]  @relation("Applicant")
   reviewedApplications CourseApplication[]  @relation("Reviewer")
 
@@ -281,6 +282,7 @@ model Lesson {
   events         LearningEvent[]
   answerSessions AnswerSession[]
   assignments    LessonAssignment[]
+  studySessions  StudySession[]
 
   @@unique([unitId, position])
   @@unique([unitId, slug])
@@ -519,6 +521,10 @@ model AnswerSession {
   prompt         String             @db.Text
   options        Json?
   answerKey      String             @map("answer_key") @db.Text
+  // M4: question belongs to a multi-question study session (Learn/Test). NULL for
+  // legacy Today/assignment exercises, which keep their single-question contract.
+  studySessionId String?            @map("study_session_id") @db.Uuid
+  position       Int?
   expiresAt      DateTime           @map("expires_at") @db.Timestamptz(6)
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -528,7 +534,9 @@ model AnswerSession {
   lesson       Lesson             @relation(fields: [lessonId], references: [id], onDelete: Restrict)
   learningItem LearningItem       @relation(fields: [learningItemId], references: [id], onDelete: Restrict)
   submissions  AnswerSubmission[]
+  studySession StudySession?      @relation(fields: [studySessionId], references: [id], onDelete: Restrict)
 
+  @@unique([studySessionId, position])
   @@index([actorId, createdAt])
   @@index([lessonId])
   @@map("exercise_sessions")
@@ -652,6 +660,8 @@ model LessonAssignment {
   class   TeachingClass @relation(fields: [classId], references: [id], onDelete: Cascade)
   student User          @relation("LessonAssignments", fields: [studentId], references: [id], onDelete: Cascade)
   lesson  Lesson        @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  studySessions StudySession[]
 
   @@unique([classId, studentId, lessonId])
   @@index([classId, studentId])
@@ -960,4 +970,59 @@ model LearningItemSource {
   @@index([dictionarySenseId, entryRevision, createdById])
   @@index([dictionaryEntryId])
   @@map("learning_item_sources")
+}
+
+// ===========================================================================
+// M4 — StudySession: one multi-question learning activity (Learn now, Test in M7)
+// over ONE lesson (the Study Set). It owns only orchestration state; every
+// question is an immutable `exercise_sessions` snapshot and every graded answer
+// goes through the shared SubmissionPipeline into `learning_events`. It stores
+// no evidence and no mastery of its own.
+// ===========================================================================
+enum StudySessionKind {
+  LEARN
+  TEST
+}
+
+enum StudySessionStatus {
+  ACTIVE
+  FINALIZING
+  FINALIZED
+  COMPLETED
+  ABANDONED
+}
+
+model StudySession {
+  id           String             @id @default(uuid()) @db.Uuid
+  publicId     String             @unique @default(uuid()) @map("public_id") @db.Uuid
+  actorId      String             @map("actor_id") @db.Uuid
+  lessonId     String             @map("lesson_id") @db.Uuid
+  assignmentId String?            @map("assignment_id") @db.Uuid
+  kind         StudySessionKind
+  status       StudySessionStatus @default(ACTIVE)
+  /// Validated, bounded activity configuration (limits, formats, policy versions).
+  config       Json
+  /// Ordered learning-item public ids frozen at creation (≤ 50).
+  itemSnapshot Json               @map("item_snapshot")
+  /// Deterministic seed for question issuance (distractors/ordering).
+  seed         String             @db.VarChar(80)
+  /// Orchestration state (ids and counters only; never answer keys).
+  state        Json
+  /// Optimistic version, incremented on every state transition.
+  version      Int                @default(0)
+  expiresAt    DateTime           @map("expires_at") @db.Timestamptz(6)
+  completedAt  DateTime?          @map("completed_at") @db.Timestamptz(6)
+  createdAt    DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  actor      User              @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  lesson     Lesson            @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+  assignment LessonAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  questions  AnswerSession[]
+
+  @@index([actorId, createdAt])
+  @@index([actorId, lessonId, kind, status])
+  @@index([lessonId])
+  @@index([assignmentId])
+  @@map("study_sessions")
 }

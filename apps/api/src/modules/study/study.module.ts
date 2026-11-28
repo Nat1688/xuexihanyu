@@ -1,0 +1,77 @@
+/**
+ * M4 — Study module: thin orchestration for multi-question study sessions.
+ *
+ * Composes existing modules only (no new engine): Student (content reader +
+ * question/submission repository), Exercise (generate/evaluate), Learning
+ * events + Mastery (through the shared SubmissionPipeline).
+ */
+import { Module } from '@nestjs/common';
+import { SERVER_CONFIG } from '../../config/config.module';
+import { type ServerConfig } from '../../config/config.schema';
+import { ExerciseService } from '../exercise/application/exercise-service';
+import { ExerciseModule } from '../exercise/exercise.module';
+import { PrismaModule } from '../foundation/prisma.module';
+import { IdentityModule } from '../identity/identity.module';
+import { LearningEventService } from '../learning-events/application/learning-event-service';
+import { LearningEventsModule } from '../learning-events/learning-events.module';
+import { MasteryService } from '../mastery/application/mastery-service';
+import { MasteryModule } from '../mastery/mastery.module';
+import {
+  type AnswerSessionRepository,
+  type StudentContentReader,
+} from '../student/application/student-ports';
+import { SubmissionPipeline } from '../student/application/submission-pipeline';
+import { StudentModule, evidenceSchemaVersionFrom } from '../student/student.module';
+import { STUDENT_CONTENT_READER, STUDENT_SESSION_REPOSITORY } from '../student/student.tokens';
+import { StudySessionService } from './application/study-session.service';
+import { StudyController } from './http/study.controller';
+import { PrismaStudySessionRepository } from './infrastructure/prisma-study-session.repository';
+
+@Module({
+  imports: [
+    PrismaModule,
+    IdentityModule,
+    StudentModule,
+    ExerciseModule,
+    LearningEventsModule,
+    MasteryModule,
+  ],
+  controllers: [StudyController],
+  providers: [
+    PrismaStudySessionRepository,
+    {
+      provide: StudySessionService,
+      inject: [
+        PrismaStudySessionRepository,
+        STUDENT_CONTENT_READER,
+        STUDENT_SESSION_REPOSITORY,
+        ExerciseService,
+        LearningEventService,
+        MasteryService,
+        { token: SERVER_CONFIG, optional: true },
+      ],
+      useFactory: (
+        studies: PrismaStudySessionRepository,
+        content: StudentContentReader,
+        answers: AnswerSessionRepository,
+        exercises: ExerciseService,
+        events: LearningEventService,
+        mastery: MasteryService,
+        config?: Readonly<ServerConfig>,
+      ) =>
+        new StudySessionService({
+          studies,
+          content,
+          exercises,
+          answers,
+          pipeline: new SubmissionPipeline({
+            sessions: answers,
+            events,
+            mastery,
+            evidenceSchemaVersion: evidenceSchemaVersionFrom(config),
+          }),
+        }),
+    },
+  ],
+})
+export class StudyModule {}

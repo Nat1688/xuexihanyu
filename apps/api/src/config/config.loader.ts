@@ -63,12 +63,14 @@ export const SERVER_CONFIG_KEYS: readonly string[] = [
   'CSRF_SECRET',
   'LC03B_PREVIEW_ENABLED',
   'EVIDENCE_SCHEMA_VERSION',
+  'LEARN_ENABLED',
 ];
 
 /** Keys that may be absent (feature switches with a safe default). */
 const OPTIONAL_KEYS: ReadonlySet<string> = new Set([
   'LC03B_PREVIEW_ENABLED',
   'EVIDENCE_SCHEMA_VERSION',
+  'LEARN_ENABLED',
 ]);
 
 const KNOWN_KEY_SET: ReadonlySet<string> = new Set(SERVER_CONFIG_KEYS);
