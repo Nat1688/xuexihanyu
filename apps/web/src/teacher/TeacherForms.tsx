@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { ApiError } from '../api/client';
-import { teacherApi, type TeacherClass } from '../api/teacher';
+import { teacherApi, type AssignmentActivity, type TeacherClass } from '../api/teacher';
 import { teacherError } from './model';
 import { ResourceView } from './TeacherViews';
 import { useResource } from './useResource';
@@ -269,6 +269,8 @@ function LessonPicker({
   const lessons = useResource(load, onExpired);
   const [lessonId, setLessonId] = useState('');
   const [due, setDue] = useState('');
+  const [activity, setActivity] = useState<AssignmentActivity>('LESSON');
+  const [repeat, setRepeat] = useState(false);
   const mutation = useMutation(onExpired, onBusyChange);
   return (
     <ResourceView state={lessons.state} retry={lessons.refresh}>
@@ -296,16 +298,23 @@ function LessonPicker({
               if (!published.some((row) => row.publicId === lessonId)) return;
               const instant = due ? new Date(`${due}:00+07:00`) : null;
               if (instant && Number.isNaN(instant.getTime())) return;
+              const dueAt = instant?.toISOString() ?? null;
               void mutation.run(
                 () =>
-                  Array.isArray(studentId)
-                    ? assignClass(classId, studentId, lessonId, instant?.toISOString() ?? null)
-                    : teacherApi.assign(
-                        classId,
-                        studentId,
+                  activity !== 'LESSON' && Array.isArray(studentId)
+                    ? teacherApi.bulkAssign(classId, {
                         lessonId,
-                        instant?.toISOString() ?? null,
-                      ),
+                        dueAt,
+                        activity,
+                        repeat,
+                        studentIds: studentId,
+                      })
+                    : Array.isArray(studentId)
+                      ? assignClass(classId, studentId, lessonId, dueAt)
+                      : teacherApi.assign(classId, studentId, lessonId, dueAt, {
+                          activity,
+                          repeat,
+                        }),
                 onSaved,
               );
             }}
@@ -328,6 +337,35 @@ function LessonPicker({
                   ))}
                 </select>
               </div>
+              <div className="clp-field">
+                <label htmlFor="assign-activity">Hoạt động</label>
+                <select
+                  id="assign-activity"
+                  className="clp-input"
+                  value={activity}
+                  onChange={(event) => {
+                    setActivity(event.target.value as AssignmentActivity);
+                    setRepeat(false);
+                  }}
+                >
+                  <option value="LESSON">Luyện tập (hoàn thành khi trả lời đúng mỗi mục)</option>
+                  <option value="LEARN">
+                    Học thích ứng Learn (hoàn thành khi xong một phiên Learn)
+                  </option>
+                </select>
+              </div>
+              {activity !== 'LESSON' ? (
+                <label className="clp-field">
+                  <span>
+                    <input
+                      type="checkbox"
+                      checked={repeat}
+                      onChange={(event) => setRepeat(event.target.checked)}
+                    />{' '}
+                    Giao lại thành lần mới nếu học viên đã có bài này
+                  </span>
+                </label>
+              ) : null}
               <div className="clp-field">
                 <label htmlFor="assign-due">Hạn nộp (không bắt buộc, giờ Việt Nam, UTC+7)</label>
                 <input

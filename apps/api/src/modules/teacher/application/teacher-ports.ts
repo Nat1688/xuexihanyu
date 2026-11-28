@@ -88,8 +88,15 @@ export interface EnrollmentRepository {
 
 // --- assignments ------------------------------------------------------------
 
+/** M6: what an assignment asks the student to do. */
+export type AssignmentActivityKind = 'LESSON' | 'LEARN' | 'TEST';
+
 export interface AssignmentRecord {
   completion?: { total: number; correct: number; completed: boolean };
+  /** M6: absent = LESSON (CP-06 records). */
+  readonly activityKind?: AssignmentActivityKind;
+  /** M6: absent = 1. */
+  readonly cycle?: number;
   readonly publicId: string;
   readonly classPublicId: string;
   readonly classOwnerPublicId: string;
@@ -106,6 +113,10 @@ export interface NewAssignment {
   readonly lessonPublicId: string;
   readonly dueAt: Date | null;
   readonly createdAt: Date;
+  /** M6: absent = LESSON. */
+  readonly activityKind?: AssignmentActivityKind;
+  /** M6: absent = 1. */
+  readonly cycle?: number;
 }
 
 export interface AssignableLesson {
@@ -116,7 +127,20 @@ export interface AssignableLesson {
 export interface AssignmentRepository {
   /** Look up an ASSIGNABLE (PUBLISHED) lesson by public id; null otherwise. */
   findPublishedLesson(lessonPublicId: string): Promise<AssignableLesson | null>;
-  exists(classPublicId: string, studentPublicId: string, lessonPublicId: string): Promise<boolean>;
+  /** M6: `activityKind` absent = LESSON (the CP-06 uniqueness check). */
+  exists(
+    classPublicId: string,
+    studentPublicId: string,
+    lessonPublicId: string,
+    activityKind?: AssignmentActivityKind,
+  ): Promise<boolean>;
+  /** M6: highest cycle of (class, student, lesson, activity); 0 when none. */
+  maxCycle?(
+    classPublicId: string,
+    studentPublicId: string,
+    lessonPublicId: string,
+    activityKind: AssignmentActivityKind,
+  ): Promise<number>;
   create(input: NewAssignment): Promise<AssignmentRecord | null>;
   listForStudent(classPublicId: string, studentPublicId: string): Promise<AssignmentRecord[]>;
 }

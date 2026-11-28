@@ -51,6 +51,8 @@ import {
 } from '../domain/teacher-errors';
 import {
   type ActorContext,
+  type AssignmentActivityKind,
+  type AssignmentRecord,
   type AssignmentRepository,
   type ClassRecord,
   type ClassRepository,
@@ -71,6 +73,11 @@ export interface TeacherServiceDeps {
   readonly assignments: AssignmentRepository;
   readonly evidence: EvidenceRepository;
   readonly notes: NoteRepository;
+  /**
+   * M6: whether LEARN assignments may be created (mirrors `LEARN_ENABLED`).
+   * Absent = true so unit wiring stays simple; the Nest module passes the flag.
+   */
+  readonly learnEnabled?: boolean;
 }
 
 // --- views ------------------------------------------------------------------
@@ -92,6 +99,10 @@ export interface RosterEntryView {
 
 export interface AssignmentView {
   completion?: { total: number; correct: number; completed: boolean };
+  /** M6: LESSON (CP-06), LEARN or TEST. */
+  readonly activity: AssignmentActivityKind;
+  /** M6: repeat number, starting at 1. */
+  readonly cycle: number;
   readonly id: string;
   readonly studentId: string;
   readonly lessonId: string;
@@ -164,7 +175,31 @@ export interface CreateAssignmentInput {
   readonly studentId?: unknown;
   readonly lessonId?: unknown;
   readonly dueAt?: unknown;
+  /** M6: 'LESSON' (default, CP-06) | 'LEARN'. 'TEST' opens with M7. */
+  readonly activity?: unknown;
+  /** M6: true = assign the NEXT cycle when this activity was already assigned. */
+  readonly repeat?: unknown;
 }
+
+/** M6: assign one lesson + activity to a whole class (or a subset of it). */
+export interface BulkAssignmentInput {
+  readonly lessonId?: unknown;
+  readonly dueAt?: unknown;
+  readonly activity?: unknown;
+  readonly repeat?: unknown;
+  /** Optional subset of enrolled students; absent = every enrolled student. */
+  readonly studentIds?: unknown;
+}
+
+export interface BulkAssignmentView {
+  readonly created: readonly AssignmentView[];
+  readonly skipped: readonly { readonly studentId: string; readonly reason: 'ALREADY_ASSIGNED' }[];
+}
+
+/** M6: activities a teacher may assign today (TEST is added by M7). */
+export const ASSIGNABLE_ACTIVITIES: readonly AssignmentActivityKind[] = ['LESSON', 'LEARN'];
+/** M6: roster bound for one bulk request. */
+export const BULK_ASSIGN_MAX_STUDENTS = 200;
 
 export interface CreateNoteInput {
   readonly studentId?: unknown;
@@ -275,24 +310,122 @@ export class TeacherService {
     const studentId = this.requireId(input.studentId, 'studentId');
     const lessonId = this.requireId(input.lessonId, 'lessonId');
     const dueAt = this.optionalDueAt(input.dueAt);
+    const activity = this.optionalActivity(input.activity);
+    const repeat = this.optionalRepeat(input.repeat, activity);
 
     await this.requireEnrolled(klass, studentId);
 
     const lesson = await this.deps.assignments.findPublishedLesson(lessonId);
     if (!lesson) throw new TeacherLessonNotAssignableError();
 
-    if (await this.deps.assignments.exists(klass.publicId, studentId, lesson.publicId)) {
-      throw new TeacherAssignmentExistsError();
-    }
-    const created = await this.deps.assignments.create({
-      classPublicId: klass.publicId,
-      studentPublicId: studentId,
-      lessonPublicId: lesson.publicId,
+    const created = await this.assignOne(
+      klass,
+      studentId,
+      lesson.publicId,
+      activity,
+      repeat,
       dueAt,
-      createdAt: now,
-    });
+      now,
+    );
     if (!created) throw new TeacherAssignmentExistsError();
     return this.toAssignmentView(created);
+  }
+
+  /**
+   * M6: assign one lesson + activity to every enrolled student of the class (or
+   * the given enrolled subset). Students who already have it are SKIPPED, never
+   * an error, so a teacher can re-run the same bulk assignment safely.
+   */
+  async bulkAssign(
+    actor: ActorContext,
+    classId: unknown,
+    input: BulkAssignmentInput,
+    now: Date,
+  ): Promise<BulkAssignmentView> {
+    this.assertTeacher(actor);
+    const klass = await this.loadReadableClass(actor, classId);
+    const lessonId = this.requireId(input.lessonId, 'lessonId');
+    const dueAt = this.optionalDueAt(input.dueAt);
+    const activity = this.optionalActivity(input.activity);
+    const repeat = this.optionalRepeat(input.repeat, activity);
+
+    const roster = await this.deps.enrollments.listByClass(
+      klass.publicId,
+      BULK_ASSIGN_MAX_STUDENTS,
+    );
+    const enrolled = new Set(roster.map((entry) => entry.studentPublicId));
+    let targets: string[];
+    if (input.studentIds === undefined || input.studentIds === null) {
+      targets = [...enrolled];
+    } else {
+      if (
+        !Array.isArray(input.studentIds) ||
+        input.studentIds.length === 0 ||
+        input.studentIds.length > BULK_ASSIGN_MAX_STUDENTS
+      ) {
+        throw new TeacherInvalidInputError('studentIds is invalid');
+      }
+      targets = [...new Set(input.studentIds.map((id) => this.requireId(id, 'studentIds')))];
+      // A student outside this class answers the same not-found as elsewhere.
+      if (targets.some((id) => !enrolled.has(id))) throw new TeacherNotFoundError();
+    }
+
+    const lesson = await this.deps.assignments.findPublishedLesson(lessonId);
+    if (!lesson) throw new TeacherLessonNotAssignableError();
+
+    const created: AssignmentView[] = [];
+    const skipped: Array<{ studentId: string; reason: 'ALREADY_ASSIGNED' }> = [];
+    for (const studentId of [...targets].sort()) {
+      const row = await this.assignOne(
+        klass,
+        studentId,
+        lesson.publicId,
+        activity,
+        repeat,
+        dueAt,
+        now,
+      );
+      if (row) created.push(this.toAssignmentView(row));
+      else skipped.push({ studentId, reason: 'ALREADY_ASSIGNED' });
+    }
+    return { created, skipped };
+  }
+
+  /** Create one assignment, or null when it already exists (and no repeat was asked). */
+  private async assignOne(
+    klass: ClassRecord,
+    studentId: string,
+    lessonPublicId: string,
+    activity: AssignmentActivityKind,
+    repeat: boolean,
+    dueAt: Date | null,
+    now: Date,
+  ): Promise<AssignmentRecord | null> {
+    let cycle = 1;
+    if (activity === 'LESSON') {
+      // CP-06 semantics, unchanged: one LESSON assignment per (class, student, lesson).
+      if (await this.deps.assignments.exists(klass.publicId, studentId, lessonPublicId))
+        return null;
+    } else if (
+      await this.deps.assignments.exists(klass.publicId, studentId, lessonPublicId, activity)
+    ) {
+      if (!repeat || !this.deps.assignments.maxCycle) return null;
+      cycle =
+        (await this.deps.assignments.maxCycle(
+          klass.publicId,
+          studentId,
+          lessonPublicId,
+          activity,
+        )) + 1;
+    }
+    return this.deps.assignments.create({
+      classPublicId: klass.publicId,
+      studentPublicId: studentId,
+      lessonPublicId,
+      dueAt,
+      createdAt: now,
+      ...(activity === 'LESSON' ? {} : { activityKind: activity, cycle }),
+    });
   }
 
   async listAssignments(
@@ -537,6 +670,25 @@ export class TeacherService {
     return term;
   }
 
+  private optionalActivity(value: unknown): AssignmentActivityKind {
+    if (value === undefined || value === null) return 'LESSON';
+    if (typeof value !== 'string' || !ASSIGNABLE_ACTIVITIES.includes(value as never)) {
+      throw new TeacherInvalidInputError('activity is invalid');
+    }
+    if (value === 'LEARN' && this.deps.learnEnabled === false) {
+      throw new TeacherInvalidInputError('activity is not available');
+    }
+    return value as AssignmentActivityKind;
+  }
+
+  private optionalRepeat(value: unknown, activity: AssignmentActivityKind): boolean {
+    if (value === undefined || value === null || value === false) return false;
+    if (value !== true || activity === 'LESSON') {
+      throw new TeacherInvalidInputError('repeat is invalid');
+    }
+    return true;
+  }
+
   private optionalDueAt(value: unknown): Date | null {
     if (value === undefined || value === null) return null;
     if (typeof value !== 'string') throw new TeacherInvalidInputError('dueAt must be ISO-8601');
@@ -557,6 +709,8 @@ export class TeacherService {
 
   private toAssignmentView(row: {
     completion?: { total: number; correct: number; completed: boolean };
+    activityKind?: AssignmentActivityKind;
+    cycle?: number;
     publicId: string;
     studentPublicId: string;
     lessonPublicId: string;
@@ -566,6 +720,8 @@ export class TeacherService {
   }): AssignmentView {
     return {
       completion: row.completion,
+      activity: row.activityKind ?? 'LESSON',
+      cycle: row.cycle ?? 1,
       id: row.publicId,
       studentId: row.studentPublicId,
       lessonId: row.lessonPublicId,

@@ -71,6 +71,8 @@ export interface StudySessionView {
   readonly endReason: LearnEndReason | null;
   readonly expiresAt: Date;
   readonly progress: ReturnType<typeof learnProgress>;
+  /** M6: the assignment this session fulfils, if any. */
+  readonly assignmentPublicId: string | null;
 }
 
 export interface StudyQuestionView {
@@ -137,6 +139,7 @@ export class StudySessionService {
       endReason: state.endReason,
       expiresAt: record.expiresAt,
       progress: learnProgress(state),
+      assignmentPublicId: record.assignmentPublicId,
     };
   }
 
@@ -168,8 +171,24 @@ export class StudySessionService {
     actor: StudyActor,
     lessonPublicId: string,
     now: Date,
+    assignmentPublicId: string | null = null,
   ): Promise<StudySessionView> {
     this.assertStudent(actor);
+    if (assignmentPublicId !== null) {
+      // M6: only the student's own LEARN assignment for this lesson; anything
+      // else (foreign, other activity, other lesson, unenrolled) is a uniform 404.
+      const assignment = await this.deps.studies.findAssignmentForStudent(
+        assignmentPublicId,
+        actor.publicId,
+      );
+      if (
+        !assignment ||
+        assignment.activityKind !== 'LEARN' ||
+        assignment.lessonPublicId !== lessonPublicId
+      ) {
+        throw new StudentSessionNotFoundError();
+      }
+    }
     const items = await this.deps.content.listPublishedLessonItems(lessonPublicId, actor.publicId);
     if (!items) throw new StudentSessionNotFoundError();
     const existing = await this.deps.studies.findActive(
@@ -177,6 +196,7 @@ export class StudySessionService {
       lessonPublicId,
       'LEARN',
       now,
+      assignmentPublicId,
     );
     if (existing) return this.view(existing, parseLearnState(existing.state));
 
@@ -186,18 +206,23 @@ export class StudySessionService {
     if (!eligible.length) throw new StudentNoContentError();
     const state = initialLearnState(eligible);
     const publicId = this.id();
-    const record = await this.deps.studies.create({
-      publicId,
-      actorPublicId: actor.publicId,
-      lessonPublicId,
-      kind: 'LEARN',
-      config: { version: 1, limits: LEARN_LIMITS } as never,
-      itemSnapshot: state.queue,
-      seed: publicId,
-      state: state as never,
-      expiresAt: new Date(now.getTime() + LEARN_LIMITS.sessionTtlMs),
-    });
-    return this.view(record, state);
+    // M6: concurrent starts converge on one ACTIVE session (advisory lock).
+    const record = await this.deps.studies.resumeOrCreate(
+      {
+        publicId,
+        actorPublicId: actor.publicId,
+        lessonPublicId,
+        kind: 'LEARN',
+        config: { version: 1, limits: LEARN_LIMITS } as never,
+        itemSnapshot: state.queue,
+        seed: publicId,
+        state: state as never,
+        expiresAt: new Date(now.getTime() + LEARN_LIMITS.sessionTtlMs),
+        assignmentPublicId,
+      },
+      now,
+    );
+    return this.view(record, parseLearnState(record.state));
   }
 
   async getSession(actor: StudyActor, publicId: string, now: Date): Promise<StudySessionView> {

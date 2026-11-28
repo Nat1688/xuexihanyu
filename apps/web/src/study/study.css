@@ -1,0 +1,53 @@
+.learn {
+  display: grid;
+  gap: 1rem;
+}
+
+.learn__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.learn__progress progress {
+  width: 100%;
+  height: 0.6rem;
+}
+
+.learn__prompt {
+  font-size: 2rem;
+  line-height: 1.3;
+  margin: 0.5rem 0 1rem;
+}
+
+.learn__format {
+  font-weight: 600;
+}
+
+.learn__options {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.learn__option--expected {
+  outline: 2px solid #2e7d32;
+}
+
+.learn__option--wrong {
+  outline: 2px solid #c62828;
+}
+
+.learn__feedback {
+  border-left: 4px solid #c62828;
+  padding: 0.5rem 1rem;
+}
+
+.learn__feedback--ok {
+  border-left-color: #2e7d32;
+}
+
+.learn__done {
+  text-align: center;
+}

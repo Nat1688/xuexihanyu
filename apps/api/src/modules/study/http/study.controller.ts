@@ -75,6 +75,7 @@ function projectSession(view: StudySessionView): Record<string, unknown> {
     endReason: view.endReason,
     expiresAt: view.expiresAt.toISOString(),
     progress: view.progress,
+    assignmentId: view.assignmentPublicId,
   };
 }
 
@@ -108,10 +109,22 @@ export class StudyController {
   @Post('learn')
   @HttpCode(201)
   @Header('Cache-Control', 'no-store')
-  async start(@Req() req: AuthenticatedRequest, @Body() body: { lessonId?: unknown }) {
+  async start(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { lessonId?: unknown; assignmentId?: unknown },
+  ) {
     this.gate();
     assertCsrf(req);
-    const view = await this.study.startLearn(actorOf(req), requireId(body?.lessonId), new Date());
+    const assignmentId =
+      body?.assignmentId === undefined || body?.assignmentId === null
+        ? null
+        : requireId(body.assignmentId);
+    const view = await this.study.startLearn(
+      actorOf(req),
+      requireId(body?.lessonId),
+      new Date(),
+      assignmentId,
+    );
     return projectSession(view);
   }
 

@@ -1,7 +1,4 @@
-import {
-  readLessonCompletions,
-  completionKey,
-} from '../../content/infrastructure/lesson-completion.reader';
+import { readAssignmentCompletions } from '../../study/infrastructure/assignment-completion.reader';
 /**
  * CP-06 class adapter (`teaching_classes`).
  *
@@ -74,21 +71,24 @@ export class PrismaTeacherClassRepository implements ClassRepository {
               lesson: { visibility: 'PUBLISHED' },
             },
             select: {
+              publicId: true,
+              activityKind: true,
               student: { select: { publicId: true } },
               lesson: { select: { publicId: true } },
             },
           }),
         ]);
-        const states = await readLessonCompletions(
+        // M6: completion per assignment (LESSON keeps the CP-06 rule).
+        const states = await readAssignmentCompletions(
           tx,
           assignments.map((row) => ({
-            studentId: row.student.publicId,
-            lessonId: row.lesson.publicId,
+            assignmentPublicId: row.publicId,
+            activityKind: row.activityKind,
+            studentPublicId: row.student.publicId,
+            lessonPublicId: row.lesson.publicId,
           })),
         );
-        const completed = assignments.filter(
-          (row) => states.get(completionKey(row.student.publicId, row.lesson.publicId))?.completed,
-        ).length;
+        const completed = assignments.filter((row) => states.get(row.publicId)?.completed).length;
         return {
           courses,
           classes,

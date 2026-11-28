@@ -14,8 +14,14 @@ export interface RosterStudent {
   displayName: string | null;
   enrolledAt: string;
 }
+/** M6: what an assignment asks the student to do. */
+export type AssignmentActivity = 'LESSON' | 'LEARN' | 'TEST';
+
 export interface Assignment {
   completion?: { total: number; correct: number; completed: boolean };
+  /** M6: absent on older servers = LESSON. */
+  activity?: AssignmentActivity;
+  cycle?: number;
   assignmentId: string;
   studentId: string;
   lessonId: string;
@@ -90,12 +96,35 @@ export const teacherApi = {
     request<{ students: RosterStudent[] }>('GET', `${classPath(classId)}/roster`),
   detail: (classId: string, studentId: string) =>
     request<StudentDetail>('GET', `${classPath(classId)}/students/${segment(studentId)}`),
-  assign: (classId: string, studentId: string, lessonId: string, dueAt: string | null) =>
+  assign: (
+    classId: string,
+    studentId: string,
+    lessonId: string,
+    dueAt: string | null,
+    options?: { activity?: AssignmentActivity; repeat?: boolean },
+  ) =>
     request<Assignment>('POST', `${classPath(classId)}/assignments`, {
       studentId,
       lessonId,
       dueAt,
+      ...(options?.activity && options.activity !== 'LESSON' ? { activity: options.activity } : {}),
+      ...(options?.repeat ? { repeat: true } : {}),
     }),
+  /** M6: one lesson + activity for several enrolled students in one request. */
+  bulkAssign: (
+    classId: string,
+    input: {
+      lessonId: string;
+      dueAt: string | null;
+      activity: AssignmentActivity;
+      repeat?: boolean;
+      studentIds?: string[];
+    },
+  ) =>
+    request<{
+      created: Assignment[];
+      skipped: Array<{ studentId: string; reason: 'ALREADY_ASSIGNED' }>;
+    }>('POST', `${classPath(classId)}/assignments/bulk`, input),
   courses: () => request<ContentNode[]>('GET', '/content/courses'),
   units: (courseId: string) =>
     request<ContentNode[]>('GET', `/content/courses/${segment(courseId)}/units`),

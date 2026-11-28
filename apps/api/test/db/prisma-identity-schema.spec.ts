@@ -123,6 +123,7 @@ const APPROVED_ENUMS = [
   'CourseApplicationStatus',
   'StudySessionKind', // M4
   'StudySessionStatus', // M4
+  'AssignmentActivityKind', // M6
 ];
 
 /** The only tables a migration may create, plus Prisma metadata. */

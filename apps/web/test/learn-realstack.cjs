@@ -1,0 +1,330 @@
+/* M6 real-browser acceptance for the Learn study workspace. Synthetic identities only.
+ * Uses a FRESH database `clp_learn_m6` on the isolated local PostgreSQL 17 cluster
+ * (127.0.0.1:55417, never 5432), the compiled API (LEARN_ENABLED=true, evidence v2,
+ * mastery rule v2) and the Vite dev server. The student flow runs through the web UI.
+ * Usage: NODE_PATH=<playwright node_modules> LEARN_M6_DISPOSABLE=YES node learn-realstack.cjs <evidence-dir>
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const cp = require('node:child_process');
+const crypto = require('node:crypto');
+const assert = require('node:assert/strict');
+const { chromium } = require('playwright');
+const { PrismaClient } = require('@prisma/client');
+
+const root = path.resolve(__dirname, '../../..');
+const output = process.argv[2];
+const bin = 'C:/Program Files/PostgreSQL/17/bin';
+const dbName = 'clp_learn_m6';
+const dbPort = 55417;
+const apiPort = 3123;
+const webPort = 5208;
+const origin = `http://127.0.0.1:${webPort}`;
+const url = `postgresql://clp_m0@127.0.0.1:${dbPort}/${dbName}?schema=public`;
+const accountPassword = crypto.randomBytes(18).toString('hex');
+const results = [];
+let prisma, app, vite, browser;
+
+async function step(name, fn) {
+  await fn();
+  results.push({ name, status: 'PASS' });
+  console.log(`LEARN-M6 PASS: ${name}`);
+}
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  assert.equal(process.env.LEARN_M6_DISPOSABLE, 'YES');
+  assert.ok(output && path.isAbsolute(output), 'absolute evidence dir required');
+  fs.mkdirSync(output, { recursive: true });
+  const psql = (sql) =>
+    cp.execFileSync(
+      path.join(bin, 'psql.exe'),
+      ['-h', '127.0.0.1', '-p', String(dbPort), '-U', 'clp_m0', '-d', 'postgres', '-q', '-c', sql],
+      { stdio: 'ignore' },
+    );
+  psql(`DROP DATABASE IF EXISTS ${dbName}`);
+  psql(`CREATE DATABASE ${dbName}`);
+  await step('fresh isolated database with every migration', async () => {
+    cp.execFileSync(
+      process.execPath,
+      [require.resolve('prisma/build/index.js', { paths: [root] }), 'migrate', 'deploy'],
+      {
+        cwd: root,
+        env: { ...process.env, DATABASE_URL: url },
+        stdio: 'ignore',
+      },
+    );
+  });
+
+  prisma = new PrismaClient({ datasources: { db: { url } } });
+  const { ScryptPasswordHasher } = require(
+    path.join(root, 'apps/api/dist/src/modules/identity/infrastructure/scrypt-password-hasher.js'),
+  );
+  const hash = await new ScryptPasswordHasher().hash(accountPassword);
+  const user = (login, role) =>
+    prisma.user.create({
+      data: {
+        login: `${login}@example.invalid`,
+        loginNormalized: `${login}@example.invalid`,
+        state: 'ACTIVE',
+        roles: { create: { role } },
+        credential: {
+          create: { algorithm: hash.algorithm, parameters: hash.parameters, hash: hash.hash },
+        },
+      },
+    });
+  const teacher = await user('teacher.learn', 'TEACHER');
+  const student = await user('student.learn', 'STUDENT');
+  const course = await prisma.course.create({
+    data: {
+      slug: 'learn-m6',
+      title: 'Tiếng Trung M6',
+      authorId: teacher.id,
+      visibility: 'PUBLISHED',
+    },
+  });
+  const unit = await prisma.unit.create({
+    data: { slug: 'u', title: 'Chương 1', courseId: course.id, visibility: 'PUBLISHED' },
+  });
+  const lesson = await prisma.lesson.create({
+    data: { slug: 'l', title: 'Bài 1 · Chào hỏi', unitId: unit.id, visibility: 'PUBLISHED' },
+  });
+  for (const [position, [simplified, pinyin, meaning]] of [
+    ['你好', 'nǐ hǎo', 'xin chào'],
+    ['谢谢', 'xièxie', 'cảm ơn'],
+  ].entries()) {
+    const item = await prisma.learningItem.create({
+      data: { kind: 'VOCABULARY', simplified, pinyin, meaning, authorId: teacher.id },
+    });
+    await prisma.lessonLearningItem.create({
+      data: { lessonId: lesson.id, learningItemId: item.id, position },
+    });
+  }
+  const klass = await prisma.teachingClass.create({
+    data: { ownerId: teacher.id, title: 'Lớp M6' },
+  });
+  await prisma.classEnrollment.create({ data: { classId: klass.id, studentId: student.id } });
+  await prisma.courseApplication.create({
+    data: {
+      studentId: student.id,
+      courseId: course.id,
+      status: 'APPROVED',
+      decidedAt: new Date(),
+      reviewerId: teacher.id,
+      classId: klass.id,
+    },
+  });
+
+  Object.assign(process.env, {
+    DATABASE_URL: url,
+    NODE_ENV: 'test',
+    API_PORT: String(apiPort),
+    SPA_ORIGIN: origin,
+    POSTGRES_HOST: '127.0.0.1',
+    POSTGRES_PORT: String(dbPort),
+    POSTGRES_DB: dbName,
+    POSTGRES_USER: 'clp_m0',
+    // The isolated cluster uses local trust auth; a random value satisfies config validation.
+    POSTGRES_PASSWORD: crypto.randomBytes(12).toString('hex'),
+    SESSION_SECRET: crypto.randomBytes(32).toString('hex'),
+    CSRF_SECRET: crypto.randomBytes(32).toString('hex'),
+    SESSION_TTL_MINUTES: '60',
+    LC03B_PREVIEW_ENABLED: 'false',
+    LEARN_ENABLED: 'true',
+    EVIDENCE_SCHEMA_VERSION: '2',
+    MASTERY_RULE_VERSION: '2',
+    TZ: 'UTC',
+  });
+  require('reflect-metadata');
+  const { NestFactory } = require('@nestjs/core');
+  const { AppModule } = require(path.join(root, 'apps/api/dist/src/app.module.js'));
+  app = await NestFactory.create(AppModule, { logger: false });
+  app.enableCors({
+    origin: [origin],
+    credentials: true,
+    methods: ['GET', 'POST', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-Request-Id'],
+  });
+  await app.listen(apiPort, '127.0.0.1');
+  vite = cp.spawn(
+    process.execPath,
+    [
+      path.join(
+        path.dirname(require.resolve('vite/package.json', { paths: [root] })),
+        'bin/vite.js',
+      ),
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(webPort),
+      '--strictPort',
+    ],
+    {
+      cwd: path.join(root, 'apps/web'),
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        TEMP: process.env.TEMP,
+        TMP: process.env.TMP,
+        VITE_API_BASE_URL: `http://127.0.0.1:${apiPort}`,
+      },
+      windowsHide: true,
+      stdio: 'ignore',
+    },
+  );
+  let ready = false;
+  for (let i = 0; i < 200 && !ready; i++) {
+    try {
+      ready = (await fetch(origin)).ok;
+    } catch {}
+    if (!ready) await pause(100);
+  }
+  assert.ok(ready, 'Vite started');
+
+  browser = await chromium.launch({
+    channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome',
+    headless: true,
+  });
+  async function login(page, name, heading) {
+    await page.goto(origin);
+    await page.getByLabel('Tên đăng nhập', { exact: true }).fill(`${name}@example.invalid`);
+    await page.getByLabel('Mật khẩu', { exact: true }).fill(accountPassword);
+    await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await page.getByRole('heading', { name: heading, exact: true }).waitFor();
+  }
+  async function call(page, route, method = 'GET', data) {
+    return page.evaluate(
+      async ({ base, route, method, data }) => {
+        const headers = { 'Content-Type': 'application/json' };
+        const csrf = document.cookie
+          .split(';')
+          .map((p) => p.trim())
+          .find((p) => p.startsWith('clp_csrf='));
+        if (csrf) headers['X-CSRF-Token'] = decodeURIComponent(csrf.slice(9));
+        const res = await fetch(base + route, {
+          method,
+          headers,
+          credentials: 'include',
+          body: data ? JSON.stringify(data) : undefined,
+        });
+        return { status: res.status, body: await res.json().catch(() => null) };
+      },
+      { base: `http://127.0.0.1:${apiPort}`, route, method, data },
+    );
+  }
+
+  const tPage = await (
+    await browser.newContext({ viewport: { width: 1280, height: 900 } })
+  ).newPage();
+  let assignmentId;
+  await step('teacher assigns Learn to the whole class (bulk API, CSRF)', async () => {
+    await login(tPage, 'teacher.learn', 'Không gian giảng dạy');
+    const res = await call(tPage, `/teacher/classes/${klass.publicId}/assignments/bulk`, 'POST', {
+      lessonId: lesson.publicId,
+      activity: 'LEARN',
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.created.length, 1);
+    assert.equal(res.body.created[0].activity, 'LEARN');
+    assignmentId = res.body.created[0].assignmentId;
+    const again = await call(tPage, `/teacher/classes/${klass.publicId}/assignments/bulk`, 'POST', {
+      lessonId: lesson.publicId,
+      activity: 'LEARN',
+    });
+    assert.equal(again.body.skipped.length, 1);
+  });
+
+  const sPage = await (
+    await browser.newContext({ viewport: { width: 390, height: 844 } })
+  ).newPage();
+  const consoleErrors = [];
+  sPage.on('console', (m) => m.type() === 'error' && consoleErrors.push(m.text()));
+  await step('student sees the Learn assignment in Vietnamese', async () => {
+    await login(sPage, 'student.learn', 'Không gian học viên');
+    // The pre-login /auth/me probe answers 401 by design; collect errors after sign-in only.
+    consoleErrors.length = 0;
+    await sPage.getByText('Bài được giao', { exact: true }).first().click();
+    await sPage.getByText('Học thích ứng (Learn)').first().waitFor();
+    await sPage.getByText('Chưa hoàn thành', { exact: false }).first().waitFor();
+    await sPage.screenshot({ path: path.join(output, '01-assignment-list.png'), fullPage: true });
+  });
+
+  await step('student completes Learn through the UI (MCQ then typing)', async () => {
+    await sPage.getByRole('button', { name: 'Bắt đầu Learn' }).click();
+    const formats = [];
+    for (let i = 0; i < 12; i++) {
+      const done = sPage.getByRole('heading', { name: 'Hoàn thành!' });
+      const question = sPage.locator('.learn__question');
+      await Promise.race([done.waitFor(), question.waitFor()]);
+      if (await done.isVisible()) break;
+      const latest = await prisma.answerSession.findFirst({
+        where: { actorId: student.id, studySessionId: { not: null } },
+        orderBy: { createdAt: 'desc' },
+      });
+      const typing = await sPage.getByText('Gõ chữ Hán cho nghĩa sau').isVisible();
+      formats.push(typing ? 'TYPING' : 'MCQ');
+      if (i === 0)
+        await sPage.screenshot({ path: path.join(output, '02-mcq.png'), fullPage: true });
+      if (typing) {
+        if (!formats.slice(0, -1).includes('TYPING'))
+          await sPage.screenshot({ path: path.join(output, '03-typing.png'), fullPage: true });
+        await sPage.getByLabel('Câu trả lời của bạn').fill(latest.answerKey);
+        await sPage.getByRole('button', { name: 'Kiểm tra' }).click();
+      } else {
+        await sPage.getByRole('button', { name: latest.answerKey, exact: true }).click();
+      }
+      await sPage.getByText('Chính xác!').waitFor();
+      await sPage.getByRole('button', { name: 'Tiếp tục' }).click();
+      // Wait until the graded feedback is gone (next question rendered or session done).
+      await sPage.getByText('Chính xác!').waitFor({ state: 'hidden' });
+    }
+    await sPage.getByRole('heading', { name: 'Hoàn thành!' }).waitFor();
+    assert.deepEqual(formats, ['MCQ', 'MCQ', 'TYPING', 'TYPING']);
+    // Regression: the UI start (StrictMode double effect) produced ONE session.
+    assert.equal(await prisma.studySession.count({ where: { actorId: student.id } }), 1);
+    await sPage.screenshot({ path: path.join(output, '04-completed.png'), fullPage: true });
+    await sPage.getByRole('button', { name: 'Xong' }).click();
+    await sPage.getByText('2/2 mục đã thuộc').first().waitFor();
+    await sPage.getByText('Đã hoàn thành', { exact: false }).first().waitFor();
+    await sPage.screenshot({ path: path.join(output, '05-assignment-done.png'), fullPage: true });
+  });
+
+  await step('evidence, mastery v2 and teacher completion agree', async () => {
+    const events = await prisma.learningEvent.findMany({ where: { actorId: student.id } });
+    assert.equal(events.length, 4);
+    for (const e of events) {
+      assert.equal(e.schemaVersion, 2);
+      assert.equal(e.metadata.activity, 'LEARN');
+    }
+    const rows = await prisma.masteryProjection.findMany({ where: { actorId: student.id } });
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every((r) => r.ruleVersion === 2 && r.state === 'LEARNING'));
+    const list = await call(
+      tPage,
+      `/teacher/classes/${klass.publicId}/students/${student.publicId}/assignments`,
+    );
+    const row = list.body.assignments.find((a) => a.assignmentId === assignmentId);
+    assert.deepEqual(row.completion, { total: 2, correct: 2, completed: true });
+    assert.deepEqual(consoleErrors, []);
+  });
+}
+
+main()
+  .then(() => {
+    fs.writeFileSync(path.join(output, 'results.json'), JSON.stringify({ results }, null, 2));
+    console.log('LEARN-M6 ALL PASS');
+  })
+  .catch((error) => {
+    console.error('LEARN-M6 FAIL:', error && error.message);
+    fs.writeFileSync(
+      path.join(output, 'results.json'),
+      JSON.stringify({ results, failure: String(error && error.message) }, null, 2),
+    );
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await browser?.close().catch(() => {});
+    vite?.kill();
+    await app?.close().catch(() => {});
+    await prisma?.$disconnect().catch(() => {});
+  });

@@ -224,7 +224,13 @@ async function runDemoSeed(options) {
           for (const lesson of lessons) {
             await tx.lessonAssignment.upsert({
               where: {
-                classId_studentId_lessonId: { classId: klass.id, studentId, lessonId: lesson.id },
+                classId_studentId_lessonId_activityKind_cycle: {
+                  classId: klass.id,
+                  studentId,
+                  lessonId: lesson.id,
+                  activityKind: 'LESSON',
+                  cycle: 1,
+                },
               },
               create: {
                 classId: klass.id,

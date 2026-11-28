@@ -38,6 +38,29 @@ export interface StudySessionRecord {
   readonly expiresAt: Date;
   readonly completedAt: Date | null;
   readonly createdAt: Date;
+  /** M6: the lesson assignment this session fulfils, if any. */
+  readonly assignmentPublicId: string | null;
+}
+
+/** Input for a new study session. */
+export interface NewStudySession {
+  publicId: string;
+  actorPublicId: string;
+  lessonPublicId: string;
+  kind: StudyKind;
+  config: Prisma.InputJsonValue;
+  itemSnapshot: readonly string[];
+  seed: string;
+  state: Prisma.InputJsonValue;
+  expiresAt: Date;
+  assignmentPublicId?: string | null;
+}
+
+/** M6: an assignment the student may fulfil with a study session. */
+export interface StudyAssignment {
+  readonly assignmentPublicId: string;
+  readonly lessonPublicId: string;
+  readonly activityKind: 'LESSON' | 'LEARN' | 'TEST';
 }
 
 export interface StudyQuestion {
@@ -68,6 +91,7 @@ const STUDY_SELECT = {
   createdAt: true,
   actor: { select: { publicId: true } },
   lesson: { select: { publicId: true } },
+  assignment: { select: { publicId: true } },
 } satisfies Prisma.StudySessionSelect;
 
 type StudyRow = Prisma.StudySessionGetPayload<{ select: typeof STUDY_SELECT }>;
@@ -89,6 +113,7 @@ function toRecord(row: StudyRow): StudySessionRecord {
     version: row.version,
     expiresAt: row.expiresAt,
     completedAt: row.completedAt,
+    assignmentPublicId: row.assignment?.publicId ?? null,
     createdAt: row.createdAt,
   };
 }
@@ -104,12 +129,33 @@ export class PrismaStudySessionRepository {
     lessonPublicId: string,
     kind: StudyKind,
     now: Date,
+    assignmentPublicId: string | null = null,
   ): Promise<StudySessionRecord | null> {
-    const row = await this.prisma.studySession.findFirst({
+    return this.findActiveIn(
+      this.prisma,
+      actorPublicId,
+      lessonPublicId,
+      kind,
+      now,
+      assignmentPublicId,
+    );
+  }
+
+  private async findActiveIn(
+    client: Prisma.TransactionClient,
+    actorPublicId: string,
+    lessonPublicId: string,
+    kind: StudyKind,
+    now: Date,
+    assignmentPublicId: string | null,
+  ): Promise<StudySessionRecord | null> {
+    const row = await client.studySession.findFirst({
       where: {
         actor: { publicId: actorPublicId },
         lesson: { publicId: lessonPublicId },
         kind,
+        // M6: free study and each assignment resume their OWN session.
+        assignment: assignmentPublicId === null ? null : { publicId: assignmentPublicId },
         status: 'ACTIVE',
         expiresAt: { gt: now },
       },
@@ -119,32 +165,63 @@ export class PrismaStudySessionRepository {
     return row ? toRecord(row) : null;
   }
 
-  async create(input: {
-    publicId: string;
-    actorPublicId: string;
-    lessonPublicId: string;
-    kind: StudyKind;
-    config: Prisma.InputJsonValue;
-    itemSnapshot: readonly string[];
-    seed: string;
-    state: Prisma.InputJsonValue;
-    expiresAt: Date;
-  }): Promise<StudySessionRecord> {
-    const [actor, lesson] = await Promise.all([
-      this.prisma.user.findUniqueOrThrow({
+  /**
+   * M6: resume the ACTIVE session or create one, serialized per
+   * (actor, lesson, kind, assignment) with a transaction-scoped advisory lock,
+   * so concurrent starts (double click, StrictMode, two tabs) converge on ONE
+   * session instead of creating duplicates.
+   */
+  async resumeOrCreate(input: NewStudySession, now: Date): Promise<StudySessionRecord> {
+    const lockKey = [
+      input.actorPublicId,
+      input.lessonPublicId,
+      input.kind,
+      input.assignmentPublicId ?? '-',
+    ].join('|');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 AS "locked" FROM pg_advisory_xact_lock(hashtextextended(${lockKey}::text, 4400220601::bigint))`;
+      const existing = await this.findActiveIn(
+        tx,
+        input.actorPublicId,
+        input.lessonPublicId,
+        input.kind,
+        now,
+        input.assignmentPublicId ?? null,
+      );
+      return existing ?? this.createIn(tx, input);
+    });
+  }
+
+  async create(input: NewStudySession): Promise<StudySessionRecord> {
+    return this.createIn(this.prisma, input);
+  }
+
+  private async createIn(
+    client: Prisma.TransactionClient,
+    input: NewStudySession,
+  ): Promise<StudySessionRecord> {
+    const [actor, lesson, assignment] = await Promise.all([
+      client.user.findUniqueOrThrow({
         where: { publicId: input.actorPublicId },
         select: { id: true },
       }),
-      this.prisma.lesson.findUniqueOrThrow({
+      client.lesson.findUniqueOrThrow({
         where: { publicId: input.lessonPublicId },
         select: { id: true },
       }),
+      input.assignmentPublicId
+        ? client.lessonAssignment.findUniqueOrThrow({
+            where: { publicId: input.assignmentPublicId },
+            select: { id: true },
+          })
+        : null,
     ]);
-    const row = await this.prisma.studySession.create({
+    const row = await client.studySession.create({
       data: {
         publicId: input.publicId,
         actorId: actor.id,
         lessonId: lesson.id,
+        assignmentId: assignment?.id ?? null,
         kind: input.kind,
         config: input.config,
         itemSnapshot: [...input.itemSnapshot],
@@ -155,6 +232,33 @@ export class PrismaStudySessionRepository {
       select: STUDY_SELECT,
     });
     return toRecord(row);
+  }
+
+  /**
+   * M6: the student's OWN assignment, visible only while the student is still
+   * enrolled in the class and the lesson is published (same rule as the
+   * student's assignment list). Anything else is `null` (uniform not-found).
+   */
+  async findAssignmentForStudent(
+    assignmentPublicId: string,
+    actorPublicId: string,
+  ): Promise<StudyAssignment | null> {
+    const row = await this.prisma.lessonAssignment.findFirst({
+      where: {
+        publicId: assignmentPublicId,
+        student: { publicId: actorPublicId },
+        class: { enrollments: { some: { student: { publicId: actorPublicId } } } },
+        lesson: { visibility: 'PUBLISHED' },
+      },
+      select: { publicId: true, activityKind: true, lesson: { select: { publicId: true } } },
+    });
+    return row
+      ? {
+          assignmentPublicId: row.publicId,
+          lessonPublicId: row.lesson.publicId,
+          activityKind: row.activityKind,
+        }
+      : null;
   }
 
   /** Owner-scoped read; another learner's session is simply `null`. */

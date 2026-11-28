@@ -9,6 +9,7 @@
  *   GET  /teacher/classes/:classId/roster                  roster
  *   POST /teacher/classes/:classId/roster                  enroll an ACTIVE account
  *   POST /teacher/classes/:classId/assignments             assign a PUBLISHED lesson
+ *   POST /teacher/classes/:classId/assignments/bulk        M6: assign to the class
  *   GET  /teacher/classes/:classId/students/:studentId/assignments
  *   GET  /teacher/classes/:classId/students/:studentId/progress?days=
  *   GET  /teacher/classes/:classId/students/:studentId     detail (progress+evidence)
@@ -94,6 +95,8 @@ function projectRoster(entry: RosterEntryView): Record<string, unknown> {
 function projectAssignment(view: AssignmentView): Record<string, unknown> {
   return {
     assignmentId: view.id,
+    activity: view.activity,
+    cycle: view.cycle,
     completion: view.completion,
     studentId: view.studentId,
     lessonId: view.lessonId,
@@ -237,11 +240,42 @@ export class TeacherController {
   async assign(
     @Req() req: AuthenticatedRequest,
     @Param('classId') classId: string,
-    @Body() body: { studentId?: unknown; lessonId?: unknown; dueAt?: unknown } | undefined,
+    @Body()
+    body:
+      | {
+          studentId?: unknown;
+          lessonId?: unknown;
+          dueAt?: unknown;
+          activity?: unknown;
+          repeat?: unknown;
+        }
+      | undefined,
   ): Promise<Record<string, unknown>> {
     assertCsrf(req);
     const view = await this.teacher.createAssignment(actorOf(req), classId, body ?? {}, new Date());
     return projectAssignment(view);
+  }
+
+  /** M6: assign one lesson + activity to the whole class (or an enrolled subset). */
+  @Post('classes/:classId/assignments/bulk')
+  @HttpCode(201)
+  async bulkAssign(
+    @Req() req: AuthenticatedRequest,
+    @Param('classId') classId: string,
+    @Body()
+    body:
+      | {
+          lessonId?: unknown;
+          dueAt?: unknown;
+          activity?: unknown;
+          repeat?: unknown;
+          studentIds?: unknown;
+        }
+      | undefined,
+  ): Promise<Record<string, unknown>> {
+    assertCsrf(req);
+    const view = await this.teacher.bulkAssign(actorOf(req), classId, body ?? {}, new Date());
+    return { created: view.created.map(projectAssignment), skipped: view.skipped };
   }
 
   @Get('classes/:classId/students/:studentId/assignments')

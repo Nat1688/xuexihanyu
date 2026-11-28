@@ -651,13 +651,21 @@ model ClassEnrollment {
 }
 
 model LessonAssignment {
-  id        String    @id @default(uuid()) @db.Uuid
-  publicId  String    @unique @default(uuid()) @map("public_id") @db.Uuid
-  classId   String    @map("class_id") @db.Uuid
-  studentId String    @map("student_id") @db.Uuid
-  lessonId  String    @map("lesson_id") @db.Uuid
-  dueAt     DateTime? @map("due_at") @db.Timestamptz(6)
-  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String                 @id @default(uuid()) @db.Uuid
+  publicId       String                 @unique @default(uuid()) @map("public_id") @db.Uuid
+  classId        String                 @map("class_id") @db.Uuid
+  studentId      String                 @map("student_id") @db.Uuid
+  lessonId       String                 @map("lesson_id") @db.Uuid
+  dueAt          DateTime?              @map("due_at") @db.Timestamptz(6)
+  createdAt      DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  // M6: what the student must do. LESSON = the CP-06 assignment (legacy
+  // completion semantics, always cycle 1); LEARN / TEST complete only through
+  // a study session linked to THIS assignment.
+  activityKind   AssignmentActivityKind @default(LESSON) @map("activity_kind")
+  // M6: repeat number for the same (class, student, lesson, activity); >= 1.
+  cycle          Int                    @default(1)
+  // M6/M7: bounded activity configuration (e.g. Test settings); null for LESSON.
+  activityConfig Json?                  @map("activity_config")
 
   class   TeachingClass @relation(fields: [classId], references: [id], onDelete: Cascade)
   student User          @relation("LessonAssignments", fields: [studentId], references: [id], onDelete: Cascade)
@@ -665,10 +673,17 @@ model LessonAssignment {
 
   studySessions StudySession[]
 
-  @@unique([classId, studentId, lessonId])
+  @@unique([classId, studentId, lessonId, activityKind, cycle], map: "lesson_assignments_activity_cycle_key")
   @@index([classId, studentId])
   @@index([lessonId])
   @@map("lesson_assignments")
+}
+
+/// M6: activity a lesson assignment asks for.
+enum AssignmentActivityKind {
+  LESSON
+  LEARN
+  TEST
 }
 
 model TeacherNote {

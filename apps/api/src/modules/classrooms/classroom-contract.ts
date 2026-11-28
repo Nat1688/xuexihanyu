@@ -83,5 +83,9 @@ export interface ClassAssignmentView {
   classTitle: string;
   lessonId: string;
   lessonTitle: string;
+  /** M6: LESSON (CP-06), LEARN or TEST. */
+  activity?: 'LESSON' | 'LEARN' | 'TEST';
+  /** M6: repeat number (1 for the first assignment of this activity). */
+  cycle?: number;
   dueAt: string | null;
 }

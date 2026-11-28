@@ -23,6 +23,10 @@
  */
 import { Module } from '@nestjs/common';
 
+import { SERVER_CONFIG } from '../../config/config.module';
+import { type ServerConfig } from '../../config/config.schema';
+import { learnEnabled } from '../study/http/study.controller';
+
 import { PrismaModule } from '../foundation/prisma.module';
 import { IdentityModule } from '../identity/identity.module';
 import { TeacherService } from './application/teacher-service';
@@ -71,6 +75,7 @@ import {
         TEACHER_ASSIGNMENT_REPOSITORY,
         TEACHER_EVIDENCE_REPOSITORY,
         TEACHER_NOTE_REPOSITORY,
+        { token: SERVER_CONFIG, optional: true },
       ],
       useFactory: (
         classes: ClassRepository,
@@ -78,7 +83,17 @@ import {
         assignments: AssignmentRepository,
         evidence: EvidenceRepository,
         notes: NoteRepository,
-      ) => new TeacherService({ classes, enrollments, assignments, evidence, notes }),
+        config?: Readonly<ServerConfig> | null,
+      ) =>
+        new TeacherService({
+          classes,
+          enrollments,
+          assignments,
+          evidence,
+          notes,
+          // M6: LEARN assignments only when students can actually run Learn.
+          learnEnabled: learnEnabled(config),
+        }),
     },
   ],
   exports: [TeacherService],

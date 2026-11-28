@@ -2,6 +2,7 @@ import type { DictionaryMode } from '../dictionary/Dictionary';
 import { CourseAdmissions } from '../admissions/CourseAdmissions';
 import { PublishedLesson } from '../curriculum/Lesson';
 import type { ClassAssignment } from '../api/classrooms';
+import { LearnSession } from '../study/LearnSession';
 import { useEffect, useState } from 'react';
 import { ApiError, studentApi, type ResultView, type ExerciseView } from '../api/client';
 import { classroomApi, classroomError } from '../api/classrooms';
@@ -231,6 +232,7 @@ function StudentSection({
   const assignments = useResource(classroomApi.assignments, onExpired);
   const progress = useResource(classroomApi.progress, onExpired);
   const [reading, setReading] = useState<ClassAssignment | null>(null);
+  const [learning, setLearning] = useState<ClassAssignment | null>(null);
   useEffect(() => {
     if (tab !== 'assignments' || assignments.state.status !== 'ready' || !resumeKey) return;
     const id = stored(resumeKey);
@@ -277,6 +279,19 @@ function StudentSection({
           Thử lại
         </button>
       </div>
+    );
+  if (learning)
+    return (
+      <LearnSession
+        lessonId={learning.lessonId}
+        lessonTitle={learning.lessonTitle}
+        assignmentId={learning.assignmentId}
+        onExpired={onExpired}
+        onExit={() => {
+          setLearning(null);
+          assignments.refresh();
+        }}
+      />
     );
   if (reading)
     return (
@@ -370,8 +385,9 @@ function StudentSection({
         <>
           <h2>Bài được giao</h2>
           <p>
-            Chỉ hiển thị bài học đã xuất bản được giao cho bạn trong các lớp đã tham gia. Hoàn thành
-            khi đã trả lời đúng mỗi mục luyện tập ít nhất một lần.
+            Chỉ hiển thị bài học đã xuất bản được giao cho bạn trong các lớp đã tham gia. Bài luyện
+            tập hoàn thành khi đã trả lời đúng mỗi mục ít nhất một lần; bài Learn hoàn thành khi bạn
+            học xong một phiên Learn của chính bài được giao đó.
           </p>
           {!assignments.state.data.assignments.length ? (
             <p>Chưa có bài được giao có thể truy cập.</p>
@@ -379,10 +395,16 @@ function StudentSection({
             assignments.state.data.assignments.map((row) => (
               <article className="tw-panel" key={row.assignmentId}>
                 <h3>{row.lessonTitle}</h3>
+                <p className="clp-muted">
+                  {row.activity === 'LEARN' ? 'Học thích ứng (Learn)' : 'Luyện tập'}
+                  {row.cycle && row.cycle > 1 ? ` · Lần giao ${row.cycle}` : ''}
+                </p>
                 {row.completion ? (
                   <p>
                     {row.completion.completed ? 'Đã hoàn thành' : 'Chưa hoàn thành'} ·{' '}
-                    {row.completion.correct}/{row.completion.total} mục luyện tập đã trả lời đúng
+                    {row.activity === 'LEARN'
+                      ? `${row.completion.correct}/${row.completion.total} mục đã thuộc`
+                      : `${row.completion.correct}/${row.completion.total} mục luyện tập đã trả lời đúng`}
                   </p>
                 ) : null}
                 <p>
@@ -398,13 +420,21 @@ function StudentSection({
                 >
                   Mở bài học
                 </button>
-                <button
-                  className="clp-button"
-                  disabled={busy}
-                  onClick={() => void mutate(async () => onExercise(await classroomApi.start(row)))}
-                >
-                  Luyện tập bài được giao
-                </button>
+                {row.activity === 'LEARN' ? (
+                  <button className="clp-button" disabled={busy} onClick={() => setLearning(row)}>
+                    {row.completion?.completed ? 'Học lại với Learn' : 'Bắt đầu Learn'}
+                  </button>
+                ) : (
+                  <button
+                    className="clp-button"
+                    disabled={busy}
+                    onClick={() =>
+                      void mutate(async () => onExercise(await classroomApi.start(row)))
+                    }
+                  >
+                    Luyện tập bài được giao
+                  </button>
+                )}
               </article>
             ))
           )}

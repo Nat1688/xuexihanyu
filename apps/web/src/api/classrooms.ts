@@ -12,6 +12,10 @@ export interface ClassAssignment {
   classTitle: string;
   lessonId: string;
   lessonTitle: string;
+  /** M6: LESSON (luyện tập), LEARN (học thích ứng) or TEST. */
+  activity?: 'LESSON' | 'LEARN' | 'TEST';
+  /** M6: repeat number of this activity (1 = first time). */
+  cycle?: number;
   dueAt: string | null;
 }
 export interface ClassProgress {
