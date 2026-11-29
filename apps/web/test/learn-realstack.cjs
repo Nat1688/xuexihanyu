@@ -589,6 +589,36 @@ async function main() {
       assert.deepEqual(consoleErrors, []);
     },
   );
+
+  await step(
+    're-review M-1: reopening in the same tab shows an answer changed on another device',
+    async () => {
+      const typing = newTestQuestions.find((q) => q.format === 'TYPING');
+      const label = `Câu trả lời câu ${typing.position + 1}`;
+      // Leave the Test screen without reloading (the tab keeps its draft saver).
+      await sPage.getByRole('button', { name: '← Quay lại' }).click();
+      const session = await prisma.studySession.findFirst({
+        where: { actorId: student.id, kind: 'TEST', status: 'ACTIVE' },
+      });
+      // "Another device": the same student saves a different draft through the API.
+      const res = await call(
+        sPage,
+        `/student/study/tests/${session.publicId}/questions/${typing.publicId}/draft`,
+        'POST',
+        { answer: '再见' },
+      );
+      assert.equal(res.status, 200);
+      await sPage.getByText('Bài được giao', { exact: true }).first().click();
+      await sPage.getByRole('button', { name: 'Làm bài kiểm tra' }).click();
+      await sPage.getByLabel(label).waitFor();
+      assert.equal(await sPage.getByLabel(label).inputValue(), '再见');
+      await sPage.getByText('Đã lưu mọi câu trả lời.').waitFor();
+      const stored = await prisma.answerSession.findUniqueOrThrow({ where: { id: typing.id } });
+      assert.equal(stored.draftAnswer, '再见');
+      assert.equal(await testCount(), 2);
+      assert.deepEqual(consoleErrors, []);
+    },
+  );
 }
 
 main()

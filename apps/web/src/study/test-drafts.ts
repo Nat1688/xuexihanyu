@@ -13,6 +13,10 @@
  * - A failed save is shown as failed; network and server errors are retried
  *   while a screen shows the Test. Without a screen the saver stops retrying and
  *   the local copy restores the value when the Test is reopened.
+ * - A reused saver is reconciled with the server's drafts (`syncServer`): a
+ *   question with nothing pending takes the server value (e.g. changed on another
+ *   device), unless this tab confirmed a newer save after the view was requested.
+ * - Logging out forgets every saver and local copy (`clearTestDrafts`).
  * - Unsaved values are mirrored in sessionStorage with the server value they were
  *   based on, so a reload restores what the student typed unless the server draft
  *   changed meanwhile (for example on another device). Values are compared in
@@ -98,6 +102,14 @@ export interface DraftSaverDeps {
   readonly retryMs?: number;
 }
 
+/** Monotonic clock of confirmed saves in this tab (see `syncServer`). */
+let confirmClock = 0;
+
+/** Read before requesting a Test view; pass to `syncServer` with that view. */
+export function draftClock(): number {
+  return confirmClock;
+}
+
 export const DRAFT_SAVE_DELAY_MS = 600;
 export const DRAFT_RETRY_MS = 3_000;
 
@@ -108,6 +120,10 @@ export class DraftSaver {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly retrying = new Set<string>();
   private readonly failed = new Set<string>();
+  /** Failed with an error that is not retried (the server refused the value). */
+  private readonly refused = new Set<string>();
+  /** `draftClock()` value of each question's last confirmed save. */
+  private readonly confirmedAt = new Map<string, number>();
   private screen: DraftScreen | null = null;
   private closed = false;
 
@@ -130,12 +146,36 @@ export class DraftSaver {
     return this.closed;
   }
 
-  /** A screen shows the Test: it receives state changes and errors; pending saves resume. */
+  /**
+   * A screen shows the Test: it receives state changes and errors; pending saves
+   * resume. A value the server refused waits for the student instead of being re-sent.
+   */
   attach(screen: DraftScreen): void {
     this.screen = screen;
     for (const id of this.desired.keys()) {
-      if (this.isPending(id) && !this.running.has(id) && !this.timers.has(id)) this.schedule(id, 0);
+      if (
+        this.isPending(id) &&
+        !this.refused.has(id) &&
+        !this.running.has(id) &&
+        !this.timers.has(id)
+      )
+        this.schedule(id, 0);
       else this.notify(id);
+    }
+  }
+
+  /**
+   * Reconcile with the drafts of a fresh server view requested at clock `since`.
+   * Questions with something pending keep the student's input; the others take
+   * the server value unless this tab confirmed a save after the request.
+   */
+  syncServer(server: Readonly<Record<string, DraftValue>>, since: number): void {
+    for (const [id, raw] of Object.entries(server)) {
+      if (this.isPending(id)) continue;
+      if ((this.confirmedAt.get(id) ?? -1) > since) continue;
+      const value = raw === null ? null : raw.normalize('NFC');
+      this.saved.set(id, value);
+      this.desired.set(id, value);
     }
   }
 
@@ -149,15 +189,25 @@ export class DraftSaver {
     if (this.closed) return;
     this.desired.set(questionId, draftValue(raw));
     this.failed.delete(questionId);
+    this.refused.delete(questionId);
     this.retrying.delete(questionId);
     this.schedule(questionId, immediate ? 0 : (this.deps.delayMs ?? DRAFT_SAVE_DELAY_MS));
   }
 
-  /** Save every pending value now and wait until all saves have settled. */
+  /**
+   * Save every pending value now and wait until all saves have settled, including
+   * a follow-up save that starts when an earlier (e.g. keepalive) request ends.
+   */
   async flush(): Promise<void> {
-    const ids = [...this.desired.keys()];
-    for (const id of ids) this.clearTimer(id);
-    await Promise.all(ids.map((id) => this.pump(id)));
+    for (let round = 0; round < 5; round += 1) {
+      const ids = [...this.desired.keys()];
+      for (const id of ids) this.clearTimer(id);
+      await Promise.all(ids.map((id) => this.pump(id)));
+      if (this.running.size === 0) return;
+      await Promise.all([...this.running.values()]);
+      if (this.running.size === 0 && ![...this.desired.keys()].some((id) => this.isPending(id)))
+        return;
+    }
   }
 
   /** True while any question has a value the server has not confirmed. */
@@ -193,6 +243,7 @@ export class DraftSaver {
         this.deps.send(id, value, true).then(
           () => {
             this.saved.set(id, value);
+            this.confirmedAt.set(id, ++confirmClock);
             this.failed.delete(id);
           },
           () => undefined,
@@ -276,12 +327,21 @@ export class DraftSaver {
         try {
           await this.deps.send(id, want, false);
           this.saved.set(id, want);
+          this.confirmedAt.set(id, ++confirmClock);
           this.failed.delete(id);
           this.retrying.delete(id);
         } catch (error) {
+          // The student already replaced this value: the failure of the older one is
+          // neither shown nor retried; continue with the newer value (unless it waits
+          // for its typing pause).
+          if (!sameDraft(this.desired.get(id), want)) {
+            if (this.timers.has(id)) break;
+            continue;
+          }
           this.failed.add(id);
           this.screen?.onError(id, error);
           retry = this.deps.shouldRetry?.(error) ?? true;
+          if (!retry) this.refused.add(id);
           break;
         }
       }
@@ -306,6 +366,7 @@ export class DraftSaver {
     this.writeBackup();
     if (!this.isPending(id)) {
       this.failed.delete(id);
+      this.refused.delete(id);
       this.retrying.delete(id);
     }
     const state: DraftState = !this.isPending(id)
@@ -356,4 +417,35 @@ export function draftSaverFor(sessionId: string, create: () => DraftSaver): Draf
 /** The Test is closed (submitted or graded): stop and forget its saver, if any. */
 export function closeDraftSaver(sessionId: string): void {
   registry.get(sessionId)?.close();
+}
+
+/**
+ * Logging out: stop every saver and remove every Test copy (unsaved drafts and
+ * submission tokens) from this tab's sessionStorage, so the next person using
+ * the computer cannot read them.
+ */
+export function clearTestDrafts(storage: DraftStorage | null = defaultStorage()): void {
+  for (const saver of [...registry.values()]) saver.close();
+  registry.clear();
+  if (!storage) return;
+  try {
+    const store = storage as Partial<Storage>;
+    const keys: string[] = [];
+    const length = typeof store.length === 'number' ? store.length : 0;
+    for (let i = 0; i < length; i += 1) {
+      const key = store.key?.(i);
+      if (key && key.startsWith('clp.test.')) keys.push(key);
+    }
+    for (const key of keys) storage.removeItem(key);
+  } catch {
+    // Storage unavailable: nothing to clear.
+  }
+}
+
+function defaultStorage(): DraftStorage | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
 }

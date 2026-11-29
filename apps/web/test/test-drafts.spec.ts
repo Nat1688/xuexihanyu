@@ -2,7 +2,9 @@
  * Review fix F2/F3 — Test draft autosave ordering, debounce and reload restore.
  */
 import {
+  clearTestDrafts,
   closeDraftSaver,
+  draftClock,
   DraftSaver,
   draftBackupKey,
   draftSaverFor,
@@ -342,5 +344,89 @@ describe('DraftSaver (review fix F2/F3)', () => {
     expect(restored === option).toBe(false);
     expect(sameDraft(restored, option)).toBe(true);
     expect(sameDraft(null, option)).toBe(false);
+  });
+
+  it('review M-1: a reused saver takes a newer server draft for questions with nothing pending', async () => {
+    const { saver, calls } = harness({ q1: null, q2: null });
+    saver.change('q1', 'A', true);
+    calls[0].resolve();
+    await tick();
+    saver.change('q2', 'typing', false); // still pending locally
+    const since = draftClock();
+    // Reopened later: the server has B for q1 (changed on a phone) and nothing for q2.
+    saver.syncServer({ q1: 'B', q2: null }, since);
+    expect(saver.currentValues()).toEqual({ q1: 'B', q2: 'typing' });
+    expect(saver.hasPending()).toBe(true); // only q2
+    expect(saver.pendingValues()).toEqual({ q2: 'typing' });
+    saver.close();
+  });
+
+  it('review M-1: a save confirmed after the view was requested is newer than that view', async () => {
+    const { saver, calls } = harness({ q1: null, q2: null });
+    const since = draftClock(); // view requested now ...
+    saver.change('q1', 'A', true);
+    calls[0].resolve(); // ... and this save is confirmed before the view arrives
+    await tick();
+    saver.syncServer({ q1: null, q2: null }, since);
+    expect(saver.currentValues().q1).toBe('A');
+  });
+
+  it('review L-1: flush() also waits for the save that follows a keepalive request', async () => {
+    const { saver, calls } = harness();
+    saver.change('q1', 'A', false);
+    saver.flushOnUnload(); // keepalive A
+    saver.change('q1', 'B', false);
+    const flushed = saver.flush();
+    calls[0].reject(new Error('offline')); // the keepalive fails
+    await tick();
+    expect(calls.map((c) => [c.value, c.keepalive])).toEqual([
+      ['A', true],
+      ['B', false],
+    ]);
+    calls[1].resolve();
+    await flushed;
+    expect(saver.hasPending()).toBe(false);
+  });
+
+  it('review L-2: the failure of a value the student already replaced is not shown', async () => {
+    const { saver, calls, states, errors } = harness();
+    saver.change('q1', 'A', true);
+    saver.change('q1', 'B', true); // replaced while A is on the wire
+    calls[0].reject(new Error('offline'));
+    await tick();
+    expect(errors).toHaveLength(0);
+    expect(calls.map((c) => c.value)).toEqual(['A', 'B']);
+    expect(states.q1).toBe('saving');
+    calls[1].resolve();
+    await tick();
+    expect(states.q1).toBe('idle');
+  });
+
+  it('review L-3: reopening does not re-send a value the server refused', async () => {
+    const { saver, calls, screen } = harness(undefined, { retry: false });
+    saver.change('q1', 'A', true);
+    calls[0].reject(new Error('400'));
+    await tick();
+    saver.detach(screen);
+    saver.attach(screen);
+    await tick();
+    expect(calls).toHaveLength(1);
+    saver.close();
+  });
+
+  it('review L-4: logging out stops every saver and removes every Test copy', () => {
+    const storage = memoryStorage() as ReturnType<typeof memoryStorage> & Partial<Storage>;
+    Object.defineProperty(storage, 'length', { get: () => storage.data.size });
+    storage.key = (i: number) => [...storage.data.keys()][i] ?? null;
+    storage.setItem('clp.test.unsaved.S9', '{"q1":{"value":"secret","base":null}}');
+    storage.setItem('clp.test.submit.S9', 'token');
+    storage.setItem('other.key', 'kept');
+    const make = () => harness(undefined, { sessionId: 'S9', attach: false, storage }).saver;
+    const saver = draftSaverFor('S9', make);
+    clearTestDrafts(storage);
+    expect(saver.isClosed).toBe(true);
+    expect([...storage.data.keys()]).toEqual(['other.key']);
+    expect(draftSaverFor('S9', make)).not.toBe(saver);
+    closeDraftSaver('S9');
   });
 });

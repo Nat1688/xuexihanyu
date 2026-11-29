@@ -14,6 +14,7 @@
  *     server-owned and only revealed on the RESULT payload.
  */
 import { getPublicConfig } from '../config/public-config';
+import { clearTestDrafts } from '../study/test-drafts';
 
 /** Stable ADR-005 error body. */
 export interface ApiErrorBody {
@@ -152,6 +153,8 @@ export const studentApi = {
 
   async logout(): Promise<void> {
     await request<void>('POST', '/auth/logout');
+    // Unsaved Test answers must not stay readable for the next person on this computer.
+    clearTestDrafts();
   },
 
   async me(): Promise<Principal | null> {

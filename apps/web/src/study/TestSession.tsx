@@ -16,6 +16,7 @@ import { testError } from './learn-errors';
 import {
   closeDraftSaver,
   DraftSaver,
+  draftClock,
   draftSaverFor,
   restorableDrafts,
   sameDraft,
@@ -99,7 +100,8 @@ export function TestSession({
     [onExpired],
   );
 
-  const accept = useCallback((view: TestView) => {
+  /** Show a Test view; `since` is `draftClock()` read before the view was requested. */
+  const accept = useCallback((view: TestView, since: number = draftClock()) => {
     testRef.current = view;
     setTest(view);
     const server: Record<string, DraftValue> = Object.fromEntries(
@@ -117,7 +119,9 @@ export function TestSession({
       saver.current = null;
     }
     let restored: Record<string, DraftValue> = {};
+    let created = false;
     const drafts = draftSaverFor(view.sessionId, () => {
+      created = true;
       // A new saver: unsaved input from before a reload is restored from the local copy.
       const storage = sessionStore();
       restored = restorableDrafts(storage, view.sessionId, server);
@@ -134,6 +138,9 @@ export function TestSession({
       );
     });
     saver.current = drafts;
+    // A saver kept from an earlier screen: questions with nothing pending take the
+    // server's draft (it may have changed on another device meanwhile).
+    if (!created) drafts.syncServer(server, since);
     // What the student entered wins over the server copy: the saver's values (kept
     // across a second start or a reopened screen), then anything restored.
     const current = { ...drafts.currentValues(), ...restored };
@@ -155,8 +162,9 @@ export function TestSession({
     const me = screen.current;
     (async () => {
       try {
+        const since = draftClock();
         const view = await testApi.start(lessonId, assignmentId ?? null);
-        if (mounted.current) accept(view);
+        if (mounted.current) accept(view, since);
       } catch (err) {
         fail(err);
       } finally {
@@ -194,9 +202,10 @@ export function TestSession({
     if (!current || !(err instanceof ApiError) || (err.status !== 409 && err.status !== 410))
       return false;
     try {
+      const since = draftClock();
       const view = await testApi.get(current.sessionId);
       if (mounted.current) {
-        accept(view);
+        accept(view, since);
         setConfirming(false);
       }
     } catch {
