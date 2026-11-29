@@ -72,7 +72,30 @@ const QUESTION_SELECT = {
 export class PrismaTestSessionRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Resume the ACTIVE Test or create it with every question, atomically. */
+  /**
+   * The student's Test for an assignment, in any state (ACTIVE, expired, FINALIZING,
+   * FINALIZED). An assignment is one Test: a new attempt is a new assignment cycle.
+   */
+  async findAssignedTest(
+    actorPublicId: string,
+    assignmentPublicId: string,
+  ): Promise<string | null> {
+    const row = await this.prisma.studySession.findFirst({
+      where: {
+        actor: { publicId: actorPublicId },
+        assignment: { publicId: assignmentPublicId },
+        kind: 'TEST',
+      },
+      orderBy: [{ createdAt: 'desc' }, { publicId: 'asc' }],
+      select: { publicId: true },
+    });
+    return row?.publicId ?? null;
+  }
+
+  /**
+   * Resume the Test or create it with every question, atomically. Free practice
+   * resumes only an ACTIVE unexpired Test; an assignment resumes its Test in any state.
+   */
   async resumeOrCreateTest(
     input: NewStudySession,
     questions: readonly NewTestQuestion[],
@@ -92,10 +115,9 @@ export class PrismaTestSessionRepository {
             actor: { publicId: input.actorPublicId },
             lesson: { publicId: input.lessonPublicId },
             kind: 'TEST',
-            assignment:
-              input.assignmentPublicId == null ? null : { publicId: input.assignmentPublicId },
-            status: 'ACTIVE',
-            expiresAt: { gt: now },
+            ...(input.assignmentPublicId == null
+              ? { assignment: null, status: 'ACTIVE' as const, expiresAt: { gt: now } }
+              : { assignment: { publicId: input.assignmentPublicId } }),
           },
           orderBy: [{ createdAt: 'desc' }, { publicId: 'asc' }],
           select: STUDY_SELECT,

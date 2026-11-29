@@ -127,11 +127,12 @@ export const testApi = {
       ...(assignmentId ? { assignmentId } : {}),
     }),
   get: (sessionId: string) => request<TestView>('GET', `/student/study/tests/${seg(sessionId)}`),
-  draft: (sessionId: string, questionId: string, answer: string | null) =>
+  draft: (sessionId: string, questionId: string, answer: string | null, keepalive = false) =>
     request<{ saved: boolean }>(
       'POST',
       `/student/study/tests/${seg(sessionId)}/questions/${seg(questionId)}/draft`,
       { answer },
+      { keepalive },
     ),
   submit: (sessionId: string, submissionToken: string) =>
     request<TestView>('POST', `/student/study/tests/${seg(sessionId)}/submit`, { submissionToken }),

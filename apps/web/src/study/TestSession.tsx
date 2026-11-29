@@ -1,7 +1,8 @@
 /**
  * M7 — Test screen (Vietnamese UI).
  *
- * All questions are shown at once. Every change is saved as a server-side draft,
+ * All questions are shown at once. Every change is saved as a server-side draft
+ * (see `test-drafts.ts`: ordered per question, typing saved after a short pause),
  * so a reload or another device resumes the same answers. Nothing reveals the
  * key before the whole Test is submitted. Submission uses ONE stable token per
  * Test (kept in sessionStorage), so a retry after a network failure or a
@@ -12,6 +13,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { testApi, type TestView } from '../api/study';
 import { testError } from './learn-errors';
+import { DraftSaver, restorableDrafts, type DraftStorage, type DraftValue } from './test-drafts';
 import './study.css';
 
 function newToken(): string {
@@ -30,6 +32,14 @@ function submitToken(sessionId: string): string {
     return fresh;
   } catch {
     return newToken();
+  }
+}
+
+function sessionStore(): DraftStorage | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -55,6 +65,10 @@ export function TestSession({
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mounted = useRef(true);
+  const saver = useRef<DraftSaver | null>(null);
+  const testRef = useRef<TestView | null>(null);
+  /** Latest handler for a failed draft save (kept in a ref for the saver's callbacks). */
+  const onSaveError = useRef<(err: unknown) => void>(() => undefined);
 
   const fail = useCallback(
     (err: unknown) => {
@@ -66,7 +80,48 @@ export function TestSession({
   );
 
   const accept = useCallback((view: TestView) => {
+    testRef.current = view;
     setTest(view);
+    const server: Record<string, DraftValue> = Object.fromEntries(
+      view.questions.map((q) => [q.questionId, q.draft ?? null]),
+    );
+    if (view.status !== 'ACTIVE') {
+      saver.current?.close();
+      saver.current = null;
+      setSaving({});
+      setAnswers(Object.fromEntries(view.questions.map((q) => [q.questionId, q.draft ?? ''])));
+      return;
+    }
+    if (saver.current?.sessionId !== view.sessionId) {
+      saver.current?.close();
+      const storage = sessionStore();
+      const restored = restorableDrafts(storage, view.sessionId, server);
+      saver.current = new DraftSaver(
+        {
+          sessionId: view.sessionId,
+          storage,
+          send: (questionId, value, keepalive) =>
+            testApi.draft(view.sessionId, questionId, value, keepalive),
+          onPendingChange: (questionId, pending) => {
+            if (mounted.current) setSaving((s) => ({ ...s, [questionId]: pending }));
+          },
+          onError: (_questionId, err) => onSaveError.current(err),
+        },
+        server,
+      );
+      setAnswers(
+        Object.fromEntries(
+          view.questions.map((q) => [
+            q.questionId,
+            (q.questionId in restored ? restored[q.questionId] : q.draft) ?? '',
+          ]),
+        ),
+      );
+      // Unsaved input from before a reload is saved again right away.
+      for (const [questionId, value] of Object.entries(restored))
+        saver.current.change(questionId, value ?? '', true);
+      return;
+    }
     setAnswers(Object.fromEntries(view.questions.map((q) => [q.questionId, q.draft ?? ''])));
   }, []);
 
@@ -84,15 +139,24 @@ export function TestSession({
     })();
     return () => {
       mounted.current = false;
+      // Leaving the screen: send what is still unsaved.
+      void saver.current?.flush();
     };
   }, [lessonId, assignmentId, accept, fail]);
 
+  useEffect(() => {
+    const onHide = () => saver.current?.flushOnUnload();
+    globalThis.addEventListener?.('pagehide', onHide);
+    return () => globalThis.removeEventListener?.('pagehide', onHide);
+  }, []);
+
   /** The Test was closed elsewhere (submitted, or time ran out): show its current state. */
   async function refreshAfterClose(err: unknown): Promise<boolean> {
-    if (!test || !(err instanceof ApiError) || (err.status !== 409 && err.status !== 410))
+    const current = testRef.current;
+    if (!current || !(err instanceof ApiError) || (err.status !== 409 && err.status !== 410))
       return false;
     try {
-      const view = await testApi.get(test.sessionId);
+      const view = await testApi.get(current.sessionId);
       if (mounted.current) {
         accept(view);
         setConfirming(false);
@@ -104,17 +168,18 @@ export function TestSession({
     return true;
   }
 
-  async function save(questionId: string, value: string) {
+  onSaveError.current = (err: unknown) => {
+    void refreshAfterClose(err).then((handled) => {
+      if (!handled) fail(err);
+    });
+  };
+
+  /** Record an answer; a choice is saved now, typing after a short pause. */
+  function change(questionId: string, value: string, immediate: boolean) {
     if (!test || test.status !== 'ACTIVE') return;
-    setSaving((s) => ({ ...s, [questionId]: true }));
+    setAnswers((a) => ({ ...a, [questionId]: value }));
     setError(null);
-    try {
-      await testApi.draft(test.sessionId, questionId, value.trim() ? value : null);
-    } catch (err) {
-      if (!(await refreshAfterClose(err))) fail(err);
-    } finally {
-      if (mounted.current) setSaving((s) => ({ ...s, [questionId]: false }));
-    }
+    saver.current?.change(questionId, value, immediate);
   }
 
   async function submit() {
@@ -122,6 +187,16 @@ export function TestSession({
     setBusy(true);
     setError(null);
     try {
+      // Every answer must be on the server before grading starts.
+      const drafts = saver.current;
+      if (drafts) {
+        await drafts.flush();
+        if (drafts.hasPending()) {
+          if (mounted.current)
+            setError('Chưa lưu được một số câu trả lời. Kiểm tra kết nối rồi thử lại.');
+          return;
+        }
+      }
       const view = await testApi.submit(test.sessionId, submitToken(test.sessionId));
       if (mounted.current) {
         accept(view);
@@ -208,6 +283,9 @@ export function TestSession({
             {test.questions.length} câu · Câu trả lời được lưu tự động. Đáp án chỉ hiển thị sau khi
             nộp bài.
           </p>
+          <p className="clp-muted" role="status" aria-live="polite">
+            {pendingSave ? 'Đang lưu câu trả lời…' : 'Đã lưu mọi câu trả lời.'}
+          </p>
           <ol className="test__list">
             {test.questions.map((q) => (
               <li key={q.questionId} className="test__question">
@@ -242,10 +320,7 @@ export function TestSession({
                           (answers[q.questionId] === option ? ' test__option--chosen' : '')
                         }
                         disabled={busy}
-                        onClick={() => {
-                          setAnswers((a) => ({ ...a, [q.questionId]: option }));
-                          void save(q.questionId, option);
-                        }}
+                        onClick={() => change(q.questionId, option, true)}
                       >
                         {option}
                       </button>
@@ -260,10 +335,8 @@ export function TestSession({
                       autoComplete="off"
                       value={answers[q.questionId] ?? ''}
                       disabled={busy}
-                      onChange={(event) =>
-                        setAnswers((a) => ({ ...a, [q.questionId]: event.target.value }))
-                      }
-                      onBlur={(event) => void save(q.questionId, event.target.value)}
+                      onChange={(event) => change(q.questionId, event.target.value, false)}
+                      onBlur={(event) => change(q.questionId, event.target.value, true)}
                     />
                   </label>
                 )}
@@ -282,7 +355,7 @@ export function TestSession({
               <button
                 type="button"
                 className="clp-button"
-                disabled={busy || pendingSave}
+                disabled={busy}
                 onClick={() => void submit()}
               >
                 {busy ? 'Đang nộp…' : 'Nộp bài'}

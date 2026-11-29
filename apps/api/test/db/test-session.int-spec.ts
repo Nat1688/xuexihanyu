@@ -623,4 +623,54 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
       tests.startTest(students[1].actor, lesson.publicId, NOW, testA.id),
     ).rejects.toBeInstanceOf(StudentSessionNotFoundError);
   });
+
+  it('review fix F1: reopening an assigned Test shows that Test (result or expiry grading), never a new one', async () => {
+    const { teacher, klass, lesson, students } = await fixture();
+    const [a] = students;
+    const countTests = () =>
+      prisma.studySession.count({ where: { actor: { id: a.row.id }, kind: 'TEST' } });
+
+    // 1. Submitted, then "Xem kết quả kiểm tra": the same Test with its result.
+    const submitted = await teacherService.createAssignment(
+      teacher,
+      klass.publicId,
+      { studentId: a.row.publicId, lessonId: lesson.publicId, activity: 'TEST' },
+      NOW,
+    );
+    const first = await tests.startTest(a.actor, lesson.publicId, NOW, submitted.id);
+    const q = first.questions[0].questionPublicId;
+    await tests.saveDraft(a.actor, first.sessionPublicId, q, await keyOf(q), NOW);
+    await tests.submit(a.actor, first.sessionPublicId, token(), NOW);
+    const reopened = await tests.startTest(a.actor, lesson.publicId, NOW, submitted.id);
+    expect(reopened.sessionPublicId).toBe(first.sessionPublicId);
+    expect(reopened.status).toBe('FINALIZED');
+    expect(reopened.result?.score.correct).toBe(1);
+    expect(await countTests()).toBe(1);
+
+    // 2. A new cycle that ran out of time: reopening grades the old drafts.
+    const repeat = await teacherService.createAssignment(
+      teacher,
+      klass.publicId,
+      { studentId: a.row.publicId, lessonId: lesson.publicId, activity: 'TEST', repeat: true },
+      NOW,
+    );
+    expect(repeat.cycle).toBe(2);
+    const second = await tests.startTest(a.actor, lesson.publicId, NOW, repeat.id);
+    expect(second.sessionPublicId).not.toBe(first.sessionPublicId);
+    const q2 = second.questions[0].questionPublicId;
+    await tests.saveDraft(a.actor, second.sessionPublicId, q2, await keyOf(q2), NOW);
+    const later = new Date(NOW.getTime() + 25 * 3_600_000);
+    const afterExpiry = await tests.startTest(a.actor, lesson.publicId, later, repeat.id);
+    expect(afterExpiry.sessionPublicId).toBe(second.sessionPublicId);
+    expect(afterExpiry.status).toBe('FINALIZED');
+    expect(afterExpiry.result?.score).toMatchObject({ answered: 1, correct: 1 });
+    expect(await countTests()).toBe(2);
+
+    // Free practice still allows a fresh attempt after finishing one.
+    const free = await tests.startTest(a.actor, lesson.publicId, later);
+    await tests.submit(a.actor, free.sessionPublicId, token(), later);
+    const again = await tests.startTest(a.actor, lesson.publicId, later);
+    expect(again.sessionPublicId).not.toBe(free.sessionPublicId);
+    expect(again.status).toBe('ACTIVE');
+  });
 });

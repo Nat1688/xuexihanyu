@@ -486,6 +486,109 @@ async function main() {
     assert.deepEqual(consoleErrors, []);
     assert.deepEqual(tErrors, []);
   });
+
+  const testCount = () =>
+    prisma.studySession.count({ where: { actorId: student.id, kind: 'TEST' } });
+  const openAssignments = async () => {
+    await sPage.reload();
+    await sPage.getByText('Bài được giao', { exact: true }).first().click();
+  };
+
+  await step(
+    'review fix F1: "Xem kết quả kiểm tra" reopens the graded Test, no new attempt',
+    async () => {
+      await openAssignments();
+      await sPage.getByRole('button', { name: 'Xem kết quả kiểm tra' }).click();
+      await sPage.getByText('Điểm: 1/2 (50%)').waitFor();
+      await sPage.getByText('Đáp án:').first().waitFor();
+      assert.equal(await testCount(), 1);
+      await sPage.screenshot({ path: path.join(output, '11-reopen-result.png'), fullPage: true });
+      await sPage.getByRole('button', { name: 'Xong' }).click();
+    },
+  );
+
+  let newTestQuestions;
+  await step(
+    'review fix F2: out-of-order draft saves cannot leave an older choice in the database',
+    async () => {
+      const res = await call(tPage, `/teacher/classes/${klass.publicId}/assignments`, 'POST', {
+        studentId: student.publicId,
+        lessonId: lesson.publicId,
+        activity: 'TEST',
+        repeat: true,
+        testConfig: { questionCount: 2, formats: ['MULTIPLE_CHOICE', 'TYPING'] },
+      });
+      assert.equal(res.status, 201);
+      await openAssignments();
+      await sPage.getByRole('button', { name: 'Làm bài kiểm tra' }).click();
+      await sPage.getByRole('button', { name: 'Nộp bài kiểm tra' }).waitFor();
+      assert.equal(await testCount(), 2);
+      const latest = await prisma.studySession.findFirst({
+        where: { actorId: student.id, kind: 'TEST', status: 'ACTIVE' },
+      });
+      newTestQuestions = await prisma.answerSession.findMany({
+        where: { studySessionId: latest.id },
+        orderBy: { position: 'asc' },
+      });
+      const mcq = newTestQuestions.find((q) => q.format === 'MULTIPLE_CHOICE');
+      const [first, second] = mcq.options;
+
+      // Hold the FIRST draft request on the wire; release it only later.
+      let release;
+      const gate = new Promise((resolve) => (release = resolve));
+      let held = false;
+      const sent = [];
+      await sPage.route('**/draft', async (route) => {
+        sent.push(JSON.parse(route.request().postData() || '{}').answer);
+        if (!held) {
+          held = true;
+          await gate;
+        }
+        await route.continue();
+      });
+      await sPage.getByRole('radio', { name: first, exact: true }).click();
+      await sPage.getByRole('radio', { name: second, exact: true }).click();
+      await sPage.waitForTimeout(400);
+      // The newer choice waits for the older request instead of racing it.
+      assert.deepEqual(sent, [first]);
+      release();
+      await sPage.getByText('Đã lưu mọi câu trả lời.').waitFor();
+      assert.deepEqual(sent, [first, second]);
+      await sPage.unroute('**/draft');
+      const stored = await prisma.answerSession.findUniqueOrThrow({ where: { id: mcq.id } });
+      assert.equal(stored.draftAnswer, second);
+      await sPage
+        .getByRole('radio', { name: second, exact: true })
+        .and(sPage.locator('[aria-checked="true"]'))
+        .waitFor();
+      await sPage.screenshot({ path: path.join(output, '12-draft-order.png'), fullPage: true });
+    },
+  );
+
+  await step(
+    'review fix F3: a reload while the answer box still has focus keeps the typed text',
+    async () => {
+      const typing = newTestQuestions.find((q) => q.format === 'TYPING');
+      const box = sPage.getByLabel(`Câu trả lời câu ${typing.position + 1}`);
+      await box.click();
+      await box.pressSequentially('你好');
+      // Reload immediately: no blur, inside the autosave pause.
+      await sPage.reload();
+      await sPage.getByText('Bài được giao', { exact: true }).first().click();
+      await sPage.getByRole('button', { name: 'Làm bài kiểm tra' }).click();
+      await sPage.getByLabel(`Câu trả lời câu ${typing.position + 1}`).waitFor();
+      assert.equal(
+        await sPage.getByLabel(`Câu trả lời câu ${typing.position + 1}`).inputValue(),
+        '你好',
+      );
+      await sPage.getByText('Đã lưu mọi câu trả lời.').waitFor();
+      const stored = await prisma.answerSession.findUniqueOrThrow({ where: { id: typing.id } });
+      assert.equal(stored.draftAnswer, '你好');
+      assert.equal(await testCount(), 2);
+      await sPage.screenshot({ path: path.join(output, '13-reload-typing.png'), fullPage: true });
+      assert.deepEqual(consoleErrors, []);
+    },
+  );
 }
 
 main()

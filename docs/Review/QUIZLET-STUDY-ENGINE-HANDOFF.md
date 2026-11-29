@@ -91,6 +91,8 @@ Mỗi bước là một thay đổi cấu hình rồi khởi động lại API. 
 - Giao bài cho cả lớp từ chối lớp có hơn 200 học viên (lỗi 400); khi đó giáo viên chọn học viên cụ thể (tối đa 200 mỗi lần).
 - Đáp án chấp nhận thêm của Test phải ghi theo từng trường trong `learning_items.reference.acceptedAnswers`, ví dụ `{ "meaning": ["chào bạn"], "simplified": ["妳好"] }`. Danh sách phẳng bị bỏ qua vì không biết thuộc trường nào.
 - Test hết giờ được chấm từ bản nháp khi học sinh mở lại hoặc bấm nộp. Trước đó giáo viên thấy "Hết giờ, chưa chấm".
+- Mỗi bài Test được giao là một lần làm: mở lại luôn hiện đúng bài đó (kết quả, hoặc chấm bản nháp nếu đã hết giờ). Muốn cho làm lại thì giáo viên "Giao lại thành lần mới". Test tự luyện (không giao) vẫn cho làm bài mới sau khi nộp.
+- Bản nháp Test được lưu tuần tự theo từng câu (yêu cầu sau chờ yêu cầu trước), câu gõ được lưu sau khoảng 0,6 giây ngừng gõ, khi rời ô, trước khi nộp và khi đóng hoặc tải lại trang (`keepalive`, kèm bản sao trong sessionStorage). Nếu tab bị đóng hẳn khi mất mạng thì phần vừa gõ có thể vẫn mất.
 - Giao diện chưa biết trạng thái cờ, nên lựa chọn Learn và Test vẫn hiển thị khi cờ tắt (server từ chối).
 - Một state mastery chung cho mọi năng lực (chưa tách nghĩa và pinyin).
 - Chưa đo độ trễ end-to-end trên homelab; mới có benchmark derive trên máy trạm (M5).

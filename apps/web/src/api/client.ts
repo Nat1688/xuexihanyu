@@ -98,7 +98,17 @@ function readCookie(name: string): string | null {
   return null;
 }
 
-export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+export interface RequestOptions {
+  /** Let the request outlive the page (used to flush a Test draft on reload/close). */
+  readonly keepalive?: boolean;
+}
+
+export async function request<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method === 'POST') {
@@ -112,6 +122,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
     cache: 'no-store',
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(options.keepalive ? { keepalive: true } : {}),
   });
 
   if (!response.ok) {

@@ -166,6 +166,10 @@ export class TestSessionService {
       ) {
         throw new StudentSessionNotFoundError();
       }
+      // An assignment is ONE Test: reopening it shows that Test (its result, or the
+      // expiry grading of its drafts), never a fresh attempt.
+      const existing = await this.deps.tests.findAssignedTest(actor.publicId, assignmentPublicId);
+      if (existing) return this.getTest(actor, existing, now);
       // The teacher's configuration wins; the student cannot change an assigned Test.
       rawConfig = assignment.activityConfig ?? undefined;
     }
