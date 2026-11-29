@@ -53,7 +53,7 @@ Mỗi bước là một thay đổi cấu hình rồi khởi động lại API. 
 | 1 | `EVIDENCE_SCHEMA_VERSION=2` | Event mới có `format/mode/context`; mastery v1 không đổi | Đặt lại về trống. Event v2 đã ghi vẫn đọc được ([1,2]) |
 | 2 | Chạy shadow trên bản sao staging đã ẩn danh: `SHADOW_DATABASE_URL=… SHADOW_CONFIRM=OWNER_APPROVED_STAGING_COPY node scripts/mastery/mastery-shadow.cjs out.json` | `legacyEquivalence: PASS`; PO duyệt ma trận chuyển trạng thái | — (chỉ đọc) |
 | 3 | `MASTERY_RULE_VERSION=2`, sau đó `REPLAY_CONFIRM=APPLY_MASTERY_REPLAY node scripts/mastery/mastery-replay.cjs --rule=2 --apply` (chạy thử trước, không có `--apply`) | Projection đều có `rule_version=2`; số lỗi bằng 0 | Đặt `MASTERY_RULE_VERSION` trống rồi replay `--rule=1 --apply`. Đã kiểm chứng: tái tạo đúng checksum v1 |
-| 4 | `LEARN_ENABLED=true` | Giáo viên giao Learn; học sinh học hết phiên; báo cáo hiển thị | Tắt cờ: mọi route Learn trả 404, giáo viên không giao được Learn mới, dữ liệu vẫn giữ |
+| 4 | `LEARN_ENABLED=true` (yêu cầu bước 1) | Giáo viên giao Learn; học sinh học hết phiên; báo cáo hiển thị | Tắt cờ: mọi route Learn trả 404, giáo viên không giao được Learn mới, dữ liệu vẫn giữ |
 | 5 | `TEST_ENABLED=true` (yêu cầu bước 1) | Giao Test; học sinh làm, tải lại trang thấy nháp, nộp, thấy điểm | Tắt cờ: route Test trả 404, dữ liệu vẫn giữ |
 
 **Không** dùng `MasteryService.rebuild()` toàn cục khi đang có học sinh, vì lệnh này xoá cả bảng và không lấy lock. Luôn dùng replay theo từng học sinh.
@@ -87,7 +87,10 @@ Mỗi bước là một thay đổi cấu hình rồi khởi động lại API. 
 
 - Ngưỡng mastery v2, ngưỡng "Cần ôn" và các tham số Learn/Test là giả định sư phạm đã được PO duyệt, nhưng chưa được giáo viên kiểm chứng trên lớp thật.
 - Test: trọng số câu cố định là 1; chưa có điểm sàn để tính hoàn thành; chưa có đồng hồ ngắn hơn 24 giờ; distractor MCQ chưa loại các đáp án chấp nhận thêm.
-- Báo cáo: tối đa 200 học viên mỗi lớp; chưa có xuất CSV/PDF.
+- Báo cáo: tối đa 200 học viên mỗi lớp. Lớp đông hơn thì báo cáo ghi rõ là chỉ gồm 200 học viên ghi danh sớm nhất. Chưa có xuất CSV/PDF.
+- Giao bài cho cả lớp từ chối lớp có hơn 200 học viên (lỗi 400); khi đó giáo viên chọn học viên cụ thể (tối đa 200 mỗi lần).
+- Đáp án chấp nhận thêm của Test phải ghi theo từng trường trong `learning_items.reference.acceptedAnswers`, ví dụ `{ "meaning": ["chào bạn"], "simplified": ["妳好"] }`. Danh sách phẳng bị bỏ qua vì không biết thuộc trường nào.
+- Test hết giờ được chấm từ bản nháp khi học sinh mở lại hoặc bấm nộp. Trước đó giáo viên thấy "Hết giờ, chưa chấm".
 - Giao diện chưa biết trạng thái cờ, nên lựa chọn Learn và Test vẫn hiển thị khi cờ tắt (server từ chối).
 - Một state mastery chung cho mọi năng lực (chưa tách nghĩa và pinyin).
 - Chưa đo độ trễ end-to-end trên homelab; mới có benchmark derive trên máy trạm (M5).

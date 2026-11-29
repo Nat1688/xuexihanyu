@@ -215,6 +215,12 @@ export function LessonReportPanel({
       {report ? (
         <>
           <h3>{report.lesson.title}</h3>
+          {report.truncated ? (
+            <p role="note" className="clp-muted">
+              Lớp có hơn {report.rosterSize} học viên. Báo cáo chỉ gồm {report.rosterSize} học viên
+              ghi danh sớm nhất.
+            </p>
+          ) : null}
           <div className="tw-table-wrap">
             <table className="tw-table" aria-label="Học viên">
               <thead>
@@ -247,9 +253,11 @@ export function LessonReportPanel({
                         ? `Gần nhất ${s.test.latest.correct}/${s.test.latest.total}${
                             s.test.best !== null ? ` · Cao nhất ${s.test.best}%` : ''
                           }`
-                        : s.test.assigned
-                          ? 'Chưa nộp'
-                          : '—'}
+                        : s.test.expired
+                          ? 'Hết giờ, chưa chấm'
+                          : s.test.assigned
+                            ? 'Chưa nộp'
+                            : '—'}
                     </td>
                   </tr>
                 ))}

@@ -6,7 +6,7 @@ export interface EnrolledClass {
   enrolledAt: string;
 }
 export interface ClassAssignment {
-  completion?: { total: number; correct: number; completed: boolean };
+  completion?: { total: number; correct: number; completed: boolean; expired?: boolean };
   assignmentId: string;
   classId: string;
   classTitle: string;

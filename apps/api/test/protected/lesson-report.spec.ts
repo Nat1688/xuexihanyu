@@ -74,11 +74,11 @@ describe('M8 lesson report', () => {
     expect(i3).toMatchObject({ attempts: 2, weak: false }); // too few answers to judge
   });
 
-  it('flags an item where most students who studied it are still NEW/LEARNING', () => {
+  it('flags an item where half the students who studied it lapsed and are still NEW/LEARNING', () => {
     const r = buildLessonReport({
       students,
       items: [items[0]],
-      evidence: [ev(S1, 'i1', 3, 0), ev(S2, 'i1', 2, 1)],
+      evidence: [ev(S1, 'i1', 3, 1), ev(S2, 'i1', 3, 0)],
       mastery: [
         { studentPublicId: S1, itemPublicId: 'i1', state: 'LEARNING' },
         { studentPublicId: S2, itemPublicId: 'i1', state: 'FAMILIAR' },
@@ -86,6 +86,37 @@ describe('M8 lesson report', () => {
       activities: [],
       tests: [],
     });
-    expect(r.items[0]).toMatchObject({ accuracy: 0.833, weak: true });
+    expect(r.items[0]).toMatchObject({ accuracy: 0.857, weak: true });
+  });
+
+  it('does not flag an item right after a perfect Learn session (rule v2: one credit)', () => {
+    const r = buildLessonReport({
+      students,
+      items: [items[0]],
+      evidence: [ev(S1, 'i1', 2, 0), ev(S2, 'i1', 2, 0)],
+      mastery: [
+        { studentPublicId: S1, itemPublicId: 'i1', state: 'LEARNING' },
+        { studentPublicId: S2, itemPublicId: 'i1', state: 'LEARNING' },
+      ],
+      activities: [],
+      tests: [],
+    });
+    expect(r.items[0]).toMatchObject({ accuracy: 1, weak: false });
+  });
+
+  it('counts assigned Tests whose time ran out before submission', () => {
+    const r = buildLessonReport({
+      students,
+      items,
+      evidence: [],
+      mastery: [],
+      activities: [
+        { studentPublicId: S1, activity: 'TEST', completed: false, expired: true },
+        { studentPublicId: S2, activity: 'TEST', completed: false },
+      ],
+      tests: [],
+    });
+    expect(r.students[0].test).toMatchObject({ assigned: 1, completed: 0, expired: 1 });
+    expect(r.students[1].test).toMatchObject({ assigned: 1, completed: 0, expired: 0 });
   });
 });

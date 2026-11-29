@@ -109,7 +109,7 @@ export interface RosterEntryView {
 }
 
 export interface AssignmentView {
-  completion?: { total: number; correct: number; completed: boolean };
+  completion?: { total: number; correct: number; completed: boolean; expired?: boolean };
   /** M6: LESSON (CP-06), LEARN or TEST. */
   readonly activity: AssignmentActivityKind;
   /** M6: repeat number, starting at 1. */
@@ -201,6 +201,8 @@ export interface LessonReportView extends LessonReport {
   readonly lesson: { readonly id: string; readonly title: string };
   readonly classId: string;
   readonly rosterSize: number;
+  /** True when the class has more students than the report covers. */
+  readonly truncated: boolean;
   readonly generatedAt: Date;
 }
 
@@ -337,13 +339,19 @@ export class TeacherService {
     const dueAt = this.optionalDueAt(input.dueAt);
     const activity = this.optionalActivity(input.activity);
     const repeat = this.optionalRepeat(input.repeat, activity);
-    let config = this.optionalTestConfig(input.testConfig, activity);
+    const test = this.optionalTestConfig(input.testConfig, activity);
+    let config = test.config;
 
     await this.requireEnrolled(klass, studentId);
 
     const lesson = await this.deps.assignments.findPublishedLesson(lessonId);
     if (!lesson) throw new TeacherLessonNotAssignableError();
-    config = await this.withFocusItems(config, input.focusItemIds, activity, lesson.publicId);
+    config = await this.withFocusItems(
+      config,
+      this.focusInput(input.focusItemIds, test.focusItemIds),
+      activity,
+      lesson.publicId,
+    );
 
     const created = await this.assignOne(
       klass,
@@ -376,16 +384,22 @@ export class TeacherService {
     const dueAt = this.optionalDueAt(input.dueAt);
     const activity = this.optionalActivity(input.activity);
     const repeat = this.optionalRepeat(input.repeat, activity);
-    let config = this.optionalTestConfig(input.testConfig, activity);
+    const test = this.optionalTestConfig(input.testConfig, activity);
+    let config = test.config;
 
-    const roster = await this.deps.enrollments.listByClass(
-      klass.publicId,
-      BULK_ASSIGN_MAX_STUDENTS,
-    );
-    const enrolled = new Set(roster.map((entry) => entry.studentPublicId));
     let targets: string[];
     if (input.studentIds === undefined || input.studentIds === null) {
-      targets = [...enrolled];
+      // Whole class: never silently drop students beyond the bound.
+      const roster = await this.deps.enrollments.listByClass(
+        klass.publicId,
+        BULK_ASSIGN_MAX_STUDENTS + 1,
+      );
+      if (roster.length > BULK_ASSIGN_MAX_STUDENTS) {
+        throw new TeacherInvalidInputError(
+          `class has more than ${BULK_ASSIGN_MAX_STUDENTS} students; choose studentIds`,
+        );
+      }
+      targets = roster.map((entry) => entry.studentPublicId);
     } else {
       if (
         !Array.isArray(input.studentIds) ||
@@ -395,13 +409,23 @@ export class TeacherService {
         throw new TeacherInvalidInputError('studentIds is invalid');
       }
       targets = [...new Set(input.studentIds.map((id) => this.requireId(id, 'studentIds')))];
-      // A student outside this class answers the same not-found as elsewhere.
-      if (targets.some((id) => !enrolled.has(id))) throw new TeacherNotFoundError();
+      // Each id is checked against the whole class, not a bounded roster page. A
+      // student outside this class answers the same not-found as elsewhere.
+      for (const id of targets) {
+        if (!(await this.deps.enrollments.exists(klass.publicId, id))) {
+          throw new TeacherNotFoundError();
+        }
+      }
     }
 
     const lesson = await this.deps.assignments.findPublishedLesson(lessonId);
     if (!lesson) throw new TeacherLessonNotAssignableError();
-    config = await this.withFocusItems(config, input.focusItemIds, activity, lesson.publicId);
+    config = await this.withFocusItems(
+      config,
+      this.focusInput(input.focusItemIds, test.focusItemIds),
+      activity,
+      lesson.publicId,
+    );
 
     const created: AssignmentView[] = [];
     const skipped: Array<{ studentId: string; reason: 'ALREADY_ASSIGNED' }> = [];
@@ -732,10 +756,13 @@ export class TeacherService {
     const klass = await this.loadReadableClass(actor, classId);
     const lessonPublicId = this.requireId(lessonId, 'lessonId');
     if (!this.deps.reports) throw new TeacherNotFoundError();
-    const roster = await this.deps.enrollments.listByClass(
+    // One extra row tells a full page from a truncated one.
+    const page = await this.deps.enrollments.listByClass(
       klass.publicId,
-      BULK_ASSIGN_MAX_STUDENTS,
+      BULK_ASSIGN_MAX_STUDENTS + 1,
     );
+    const truncated = page.length > BULK_ASSIGN_MAX_STUDENTS;
+    const roster = page.slice(0, BULK_ASSIGN_MAX_STUDENTS);
     const data = await this.deps.reports.lessonReportData(
       klass.publicId,
       lessonPublicId,
@@ -755,6 +782,7 @@ export class TeacherService {
       lesson: { id: data.lesson.publicId, title: data.lesson.title },
       classId: klass.publicId,
       rosterSize: roster.length,
+      truncated,
       generatedAt: now,
     };
   }
@@ -782,19 +810,32 @@ export class TeacherService {
     return { ...(config ?? {}), focusItemIds: ids };
   }
 
-  /** M7: validate Test settings at assignment time; stored frozen on the assignment. */
+  /** One source of focus items: the top-level field or (legacy) inside testConfig. */
+  private focusInput(topLevel: unknown, embedded: unknown): unknown {
+    const hasTop = topLevel !== undefined && topLevel !== null;
+    if (hasTop && embedded !== undefined)
+      throw new TeacherInvalidInputError('focusItemIds is invalid');
+    return hasTop ? topLevel : embedded;
+  }
+
+  /**
+   * M7: validate Test settings at assignment time; stored frozen on the assignment.
+   * Focus items are split off so they always go through the lesson-membership
+   * check in {@link withFocusItems}.
+   */
   private optionalTestConfig(
     value: unknown,
     activity: AssignmentActivityKind,
-  ): Record<string, unknown> | null {
+  ): { config: Record<string, unknown> | null; focusItemIds: readonly string[] | undefined } {
     if (activity !== 'TEST') {
       if (value !== undefined && value !== null) {
         throw new TeacherInvalidInputError('testConfig is invalid');
       }
-      return null;
+      return { config: null, focusItemIds: undefined };
     }
     try {
-      return { ...parseTestConfig(value ?? {}) };
+      const { focusItemIds, ...config } = parseTestConfig(value ?? {});
+      return { config, focusItemIds };
     } catch (error) {
       if (error instanceof TestConfigError) throw new TeacherInvalidInputError(error.message);
       throw error;
@@ -828,7 +869,7 @@ export class TeacherService {
   }
 
   private toAssignmentView(row: {
-    completion?: { total: number; correct: number; completed: boolean };
+    completion?: { total: number; correct: number; completed: boolean; expired?: boolean };
     activityKind?: AssignmentActivityKind;
     cycle?: number;
     publicId: string;

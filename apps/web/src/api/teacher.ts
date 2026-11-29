@@ -26,7 +26,7 @@ export interface TestSettings {
 export type AssignmentActivity = 'LESSON' | 'LEARN' | 'TEST';
 
 export interface Assignment {
-  completion?: { total: number; correct: number; completed: boolean };
+  completion?: { total: number; correct: number; completed: boolean; expired?: boolean };
   /** M6: absent on older servers = LESSON. */
   activity?: AssignmentActivity;
   cycle?: number;
@@ -79,6 +79,8 @@ export interface LessonReport {
   classId: string;
   lesson: { id: string; title: string };
   rosterSize: number;
+  /** The class has more students than the report covers (first 200 by enrolment). */
+  truncated?: boolean;
   generatedAt: string;
   students: Array<{
     studentId: string;
@@ -90,6 +92,8 @@ export interface LessonReport {
     test: {
       assigned: number;
       completed: number;
+      /** Assigned Tests whose time ran out before submission (graded when reopened). */
+      expired?: number;
       latest: {
         correct: number;
         total: number;

@@ -296,6 +296,7 @@ export class TeacherController {
       classId: view.classId,
       lesson: view.lesson,
       rosterSize: view.rosterSize,
+      truncated: view.truncated,
       generatedAt: view.generatedAt.toISOString(),
       students: view.students.map((s) => ({
         ...s,

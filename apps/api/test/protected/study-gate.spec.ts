@@ -10,10 +10,16 @@ import { SYNTHETIC_SERVER_CONFIG } from '../support/factories';
 const env = (extra: Record<string, string>) => ({ ...SYNTHETIC_SERVER_CONFIG, ...extra });
 
 describe('M4 Learn feature gate', () => {
-  it('is off when the variable is absent or "false", on only for "true"', () => {
+  it('is on only for LEARN_ENABLED="true" together with evidence v2', () => {
     expect(learnEnabled(loadServerConfig(env({})))).toBe(false);
     expect(learnEnabled(loadServerConfig(env({ LEARN_ENABLED: 'false' })))).toBe(false);
-    expect(learnEnabled(loadServerConfig(env({ LEARN_ENABLED: 'true' })))).toBe(true);
+    expect(learnEnabled(loadServerConfig(env({ LEARN_ENABLED: 'true' })))).toBe(false);
+    expect(
+      learnEnabled(loadServerConfig(env({ LEARN_ENABLED: 'false', EVIDENCE_SCHEMA_VERSION: '2' }))),
+    ).toBe(false);
+    expect(
+      learnEnabled(loadServerConfig(env({ LEARN_ENABLED: 'true', EVIDENCE_SCHEMA_VERSION: '2' }))),
+    ).toBe(true);
     expect(learnEnabled(undefined)).toBe(false);
     expect(() => loadServerConfig(env({ LEARN_ENABLED: 'yes' }))).toThrow(ConfigError);
   });
@@ -27,7 +33,7 @@ describe('M4 Learn feature gate', () => {
         },
       },
     ) as StudySessionService;
-    const controller = new StudyController(study, loadServerConfig(env({})));
+    const controller = new StudyController(study, loadServerConfig(env({ LEARN_ENABLED: 'true' })));
     const req = {} as never;
     await expect(controller.start(req, { lessonId: 'x' })).rejects.toBeInstanceOf(
       StudentSessionNotFoundError,

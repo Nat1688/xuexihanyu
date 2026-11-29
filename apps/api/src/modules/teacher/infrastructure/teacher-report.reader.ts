@@ -163,6 +163,7 @@ export class PrismaTeacherReportReader {
         studentPublicId: a.student.publicId,
         activity: a.activityKind,
         completed: Boolean(completions.get(a.publicId)?.completed),
+        expired: Boolean(completions.get(a.publicId)?.expired),
       })),
       tests: testSessions.map((t) => ({
         studentPublicId: t.actor.publicId,

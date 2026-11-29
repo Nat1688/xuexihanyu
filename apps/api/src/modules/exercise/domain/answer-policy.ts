@@ -45,7 +45,7 @@ export interface AnswerPolicy {
 export interface AnswerPolicyInput {
   readonly field: PolicyField;
   readonly answerKey: string;
-  /** Extra accepted answers, e.g. `learning_items.reference.acceptedAnswers`. */
+  /** Extra accepted answers for this field (see {@link acceptedAnswersFor}). */
   readonly accepted?: unknown;
   /** The item's own traditional form (used only with ACCEPT_TRADITIONAL). */
   readonly traditional?: string | null;
@@ -53,6 +53,22 @@ export interface AnswerPolicyInput {
   readonly tone?: 'STRICT' | 'IGNORE';
   readonly punctuation?: 'STRICT' | 'NORMALIZE';
   readonly weight?: number;
+}
+
+/**
+ * Select the extra accepted answers that belong to ONE answer field.
+ *
+ * `learning_items.reference.acceptedAnswers` must be keyed by field, e.g.
+ * `{ "meaning": ["xin chào"], "simplified": ["妳好"] }`. A flat list does not say
+ * which field it belongs to (a Vietnamese meaning would otherwise be accepted as
+ * the answer to a Chinese-characters question), so it is ignored: fail closed to
+ * the answer key alone.
+ */
+export function acceptedAnswersFor(raw: unknown, field: PolicyField): unknown {
+  if (raw === null || raw === undefined || Array.isArray(raw)) return undefined;
+  if (typeof raw !== 'object')
+    throw new ContentValidationError('acceptedAnswers', 'must be keyed by answer field');
+  return (raw as Record<string, unknown>)[field];
 }
 
 const TONE_MARKS: Readonly<Record<string, readonly string[]>> = {
@@ -63,6 +79,9 @@ const TONE_MARKS: Readonly<Record<string, readonly string[]>> = {
   u: ['ū', 'ú', 'ǔ', 'ù'],
   ü: ['ǖ', 'ǘ', 'ǚ', 'ǜ'],
 };
+
+/** Combining macron, acute, caron, grave (tones 1–4). */
+const NASAL_TONE_MARKS: readonly string[] = ['\u0304', '\u0301', '\u030C', '\u0300'];
 
 /** Place a tone mark on one numeric syllable (`hao3` → `hǎo`, `lv4` → `lǜ`). */
 function markSyllable(syllable: string): string {
@@ -84,7 +103,18 @@ function markSyllable(syllable: string): string {
       }
     }
   }
-  if (index < 0) return letters;
+  if (index < 0) {
+    // Syllabic nasals (n, ng, m, hm, hng: `n2` → `ń`, `m4` → `m̀`) carry the mark
+    // on the nasal itself; NFC composes it where a precomposed letter exists.
+    const nasal = /^h?(m|ng?)$/iu.exec(letters);
+    if (!nasal) return letters;
+    const at = letters.length - nasal[1].length;
+    return (
+      letters.slice(0, at + 1) +
+      NASAL_TONE_MARKS[tone - 1] +
+      letters.slice(at + 1)
+    ).normalize('NFC');
+  }
   const vowel = lower[index];
   const marked = TONE_MARKS[vowel]?.[tone - 1];
   if (!marked) return letters;

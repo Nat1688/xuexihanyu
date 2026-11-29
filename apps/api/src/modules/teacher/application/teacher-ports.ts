@@ -92,7 +92,7 @@ export interface EnrollmentRepository {
 export type AssignmentActivityKind = 'LESSON' | 'LEARN' | 'TEST';
 
 export interface AssignmentRecord {
-  completion?: { total: number; correct: number; completed: boolean };
+  completion?: { total: number; correct: number; completed: boolean; expired?: boolean };
   /** M6: absent = LESSON (CP-06 records). */
   readonly activityKind?: AssignmentActivityKind;
   /** M6: absent = 1. */

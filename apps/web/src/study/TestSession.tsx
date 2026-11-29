@@ -87,6 +87,23 @@ export function TestSession({
     };
   }, [lessonId, assignmentId, accept, fail]);
 
+  /** The Test was closed elsewhere (submitted, or time ran out): show its current state. */
+  async function refreshAfterClose(err: unknown): Promise<boolean> {
+    if (!test || !(err instanceof ApiError) || (err.status !== 409 && err.status !== 410))
+      return false;
+    try {
+      const view = await testApi.get(test.sessionId);
+      if (mounted.current) {
+        accept(view);
+        setConfirming(false);
+      }
+    } catch {
+      return false;
+    }
+    if (mounted.current) setError(testError(err));
+    return true;
+  }
+
   async function save(questionId: string, value: string) {
     if (!test || test.status !== 'ACTIVE') return;
     setSaving((s) => ({ ...s, [questionId]: true }));
@@ -94,7 +111,7 @@ export function TestSession({
     try {
       await testApi.draft(test.sessionId, questionId, value.trim() ? value : null);
     } catch (err) {
-      fail(err);
+      if (!(await refreshAfterClose(err))) fail(err);
     } finally {
       if (mounted.current) setSaving((s) => ({ ...s, [questionId]: false }));
     }
@@ -111,7 +128,7 @@ export function TestSession({
         setConfirming(false);
       }
     } catch (err) {
-      fail(err);
+      if (!(await refreshAfterClose(err))) fail(err);
     } finally {
       if (mounted.current) setBusy(false);
     }

@@ -6,6 +6,7 @@ import {
   evaluateAnswer,
   evaluateWithPolicy,
   numericPinyinToMarked,
+  acceptedAnswersFor,
   parseAnswerPolicy,
   type ExerciseInstance,
 } from '../../src/modules/exercise/domain';
@@ -39,6 +40,13 @@ describe('numeric pinyin conversion', () => {
     ['liu2', 'liú'],
     ['gui4', 'guì'],
     ['nǐ hǎo', 'nǐ hǎo'],
+    // Syllabic nasals carry the tone on the nasal.
+    ['n2', 'ń'],
+    ['ng3', 'ňg'],
+    ['hm4', 'hm̀'],
+    ['m2', 'ḿ'],
+    ['n1', 'n̄'],
+    ['n5', 'n'],
   ])('%s → %s', (input, expected) => {
     expect(numericPinyinToMarked(input)).toBe(expected.normalize('NFC'));
   });
@@ -53,6 +61,9 @@ describe('answer policy grading (approved vectors)', () => {
     expect(evaluateWithPolicy(pinyin, pinyinPolicy, 'Nǐ Hǎo').correct).toBe(true);
     expect(evaluateWithPolicy(pinyin, pinyinPolicy, 'ni hao').correct).toBe(false);
     expect(evaluateWithPolicy(pinyin, pinyinPolicy, 'ni2 hao3').correct).toBe(false);
+    const en = buildAnswerPolicy({ field: 'pinyin', answerKey: 'ń' });
+    expect(evaluateWithPolicy(instance('ZH_TO_PINYIN', 'ń'), en, 'n2').correct).toBe(true);
+    expect(evaluateWithPolicy(instance('ZH_TO_PINYIN', 'ń'), en, 'n4').correct).toBe(false);
     const lv = buildAnswerPolicy({ field: 'pinyin', answerKey: 'lǜ' });
     expect(evaluateWithPolicy(instance('ZH_TO_PINYIN', 'lǜ'), lv, 'lv4').correct).toBe(true);
   });
@@ -135,5 +146,26 @@ describe('answer policy grading (approved vectors)', () => {
     expect(parseAnswerPolicy(JSON.parse(JSON.stringify(policy)))).toEqual(policy);
     expect(parseAnswerPolicy(null)).toBeNull();
     expect(() => parseAnswerPolicy({ version: 2 })).toThrow();
+  });
+});
+
+describe('accepted answers are scoped to one answer field (review fix)', () => {
+  it('selects the list of the question field only; a flat list is ignored', () => {
+    const keyed = { meaning: ['chào bạn'], simplified: ['妳好'] };
+    expect(acceptedAnswersFor(keyed, 'simplified')).toEqual(['妳好']);
+    expect(acceptedAnswersFor(keyed, 'meaning')).toEqual(['chào bạn']);
+    expect(acceptedAnswersFor(keyed, 'pinyin')).toBeUndefined();
+    expect(acceptedAnswersFor(['chào bạn'], 'simplified')).toBeUndefined();
+    expect(acceptedAnswersFor(undefined, 'meaning')).toBeUndefined();
+    expect(() => acceptedAnswersFor('chào', 'meaning')).toThrow();
+  });
+
+  it('a Vietnamese alternative never grades a Chinese-characters question', () => {
+    const accepted = acceptedAnswersFor({ meaning: ['chào bạn'] }, 'simplified');
+    const policy = buildAnswerPolicy({ field: 'simplified', answerKey: '你好', accepted });
+    expect(policy.accepted).toEqual([]);
+    expect(evaluateWithPolicy(instance('VI_TO_ZH', '你好'), policy, 'chào bạn').correct).toBe(
+      false,
+    );
   });
 });

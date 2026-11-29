@@ -1,7 +1,8 @@
 /**
  * M4 — Learn study-session HTTP surface (STUDENT only, CSRF on mutations).
  *
- * Disabled unless `LEARN_ENABLED=true`: every route then answers with the same
+ * Disabled unless `LEARN_ENABLED=true` AND `EVIDENCE_SCHEMA_VERSION=2`: every
+ * route otherwise answers with the same
  * safe 404 as an unknown session, so production stays unaffected until
  * staging/operational acceptance enables it.
  */
@@ -40,9 +41,13 @@ import { LessonProgressService } from '../application/lesson-progress.service';
 
 const PUBLIC_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** M4: Learn is OFF unless explicitly enabled by configuration. */
+/**
+ * M4: Learn is OFF unless explicitly enabled, and only together with evidence v2.
+ * Without v2 every Learn answer would be LEGACY evidence, which mastery rule v2
+ * credits per submission and would therefore inflate mastery.
+ */
 export function learnEnabled(config?: Readonly<ServerConfig> | null): boolean {
-  return config?.LEARN_ENABLED === 'true';
+  return config?.LEARN_ENABLED === 'true' && config?.EVIDENCE_SCHEMA_VERSION === '2';
 }
 
 export function actorOf(req: AuthenticatedRequest): StudyActor {

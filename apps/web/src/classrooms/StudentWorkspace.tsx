@@ -435,7 +435,9 @@ function StudentSection({
                     {row.activity === 'TEST'
                       ? row.completion.completed
                         ? `Đúng ${row.completion.correct}/${row.completion.total} câu`
-                        : 'Chưa nộp bài'
+                        : row.completion.expired
+                          ? 'Đã hết giờ: mở bài để xem kết quả'
+                          : 'Chưa nộp bài'
                       : row.activity === 'LEARN'
                         ? `${row.completion.correct}/${row.completion.total} mục đã thuộc`
                         : `${row.completion.correct}/${row.completion.total} mục luyện tập đã trả lời đúng`}

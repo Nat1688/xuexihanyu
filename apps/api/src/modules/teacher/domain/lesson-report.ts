@@ -13,7 +13,10 @@
  * Weak item rule (deterministic, documented for teachers):
  *   at least WEAK_MIN_ATTEMPTS graded answers in the class AND class accuracy
  *   below WEAK_ACCURACY; OR at least half of the students who studied the item
- *   are still NEW/LEARNING after WEAK_MIN_ATTEMPTS answers.
+ *   answered it wrong at least once and are still NEW/LEARNING. A student with
+ *   only correct answers is never "struggling": under mastery rule v2 one perfect
+ *   Learn session is a single credit, so NEW/LEARNING alone means "too early to
+ *   tell", not "weak".
  */
 export const WEAK_MIN_ATTEMPTS = 3;
 export const WEAK_ACCURACY = 0.7;
@@ -52,6 +55,8 @@ export interface ReportActivityRow {
   readonly studentPublicId: string;
   readonly activity: 'LESSON' | 'LEARN' | 'TEST';
   readonly completed: boolean;
+  /** TEST: time ran out before the student submitted (not graded yet). */
+  readonly expired?: boolean;
 }
 
 export interface ReportTestRow {
@@ -74,6 +79,7 @@ export interface LessonReport {
     readonly test: {
       readonly assigned: number;
       readonly completed: number;
+      readonly expired: number;
       readonly latest: {
         readonly correct: number;
         readonly total: number;
@@ -156,6 +162,7 @@ export function buildLessonReport(input: {
       test: {
         assigned: acts.filter((a) => a.activity === 'TEST').length,
         completed: acts.filter((a) => a.activity === 'TEST' && a.completed).length,
+        expired: acts.filter((a) => a.activity === 'TEST' && a.expired).length,
         latest: latest
           ? {
               correct: latest.correct,
@@ -178,13 +185,14 @@ export function buildLessonReport(input: {
     const studied = new Set(
       rows.filter((e) => e.correct + e.incorrect > 0).map((e) => e.studentPublicId),
     );
+    const lapsed = new Set(rows.filter((e) => e.incorrect > 0).map((e) => e.studentPublicId));
     const counts = zero();
     for (const m of mastery) if (m.itemPublicId === item.itemPublicId) counts[m.state] += 1;
     counts.NEW = input.students.length - counts.LEARNING - counts.FAMILIAR - counts.MASTERED;
     const struggling = mastery.filter(
       (m) =>
         m.itemPublicId === item.itemPublicId &&
-        studied.has(m.studentPublicId) &&
+        lapsed.has(m.studentPublicId) &&
         (m.state === 'NEW' || m.state === 'LEARNING'),
     ).length;
     const accuracy = ratio(correct, attempts);

@@ -45,6 +45,7 @@ import { StudySessionService } from '../../src/modules/study/application/study-s
 import { TestSessionService } from '../../src/modules/study/application/test-session.service';
 import { PrismaStudySessionRepository } from '../../src/modules/study/infrastructure/prisma-study-session.repository';
 import { PrismaTestSessionRepository } from '../../src/modules/study/infrastructure/prisma-test-session.repository';
+import { readAssignmentCompletions } from '../../src/modules/study/infrastructure/assignment-completion.reader';
 import { TeacherService } from '../../src/modules/teacher/application/teacher-service';
 import {
   PrismaTeacherAssignmentRepository,
@@ -171,7 +172,7 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
           pinyin: 'pin',
           meaning,
           authorId: teacherRow.id,
-          reference: position === 0 ? { acceptedAnswers: ['妳好'] } : undefined,
+          reference: position === 0 ? { acceptedAnswers: { simplified: ['妳好'] } } : undefined,
         },
       });
       itemIds.push(item.id);
@@ -420,6 +421,106 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     const expired = await tests.getTest(a.actor, view.sessionPublicId, later);
     expect(expired.status).toBe('FINALIZED');
     expect(expired.result?.score).toMatchObject({ totalQuestions: 4, answered: 1, correct: 1 });
+  });
+
+  it('review fix: submitting after time ran out returns the graded result, never a conflict', async () => {
+    const { teacher, klass, lesson, students } = await fixture();
+    const [a] = students;
+    const asg = await teacherService.createAssignment(
+      teacher,
+      klass.publicId,
+      { studentId: a.row.publicId, lessonId: lesson.publicId, activity: 'TEST' },
+      NOW,
+    );
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW, asg.id);
+    const q = view.questions[0].questionPublicId;
+    await tests.saveDraft(a.actor, view.sessionPublicId, q, await keyOf(q), NOW);
+    const later = new Date(NOW.getTime() + 25 * 3_600_000);
+    const row = {
+      assignmentPublicId: asg.id,
+      activityKind: 'TEST' as const,
+      studentPublicId: a.row.publicId,
+      lessonPublicId: lesson.publicId,
+    };
+    // Before anyone reopens it, the completion says the time ran out.
+    expect((await readAssignmentCompletions(prisma, [row], later)).get(asg.id)).toEqual({
+      total: 0,
+      correct: 0,
+      completed: false,
+      expired: true,
+    });
+    expect((await readAssignmentCompletions(prisma, [row], NOW)).get(asg.id)?.expired).toBe(
+      undefined,
+    );
+
+    const done = await tests.submit(a.actor, view.sessionPublicId, token(), later);
+    expect(done.status).toBe('FINALIZED');
+    expect(done.result?.score).toMatchObject({ totalQuestions: 4, answered: 1, correct: 1 });
+    // A second submit (other tab, other token) after the expiry finalization also succeeds.
+    const again = await tests.submit(a.actor, view.sessionPublicId, token(), later);
+    expect(again.result?.score.correct).toBe(1);
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
+    expect((await readAssignmentCompletions(prisma, [row], later)).get(asg.id)).toEqual({
+      total: 4,
+      correct: 1,
+      completed: true,
+    });
+    // Before expiry, a different token is still refused (one effective submission).
+    const fresh = await tests.startTest(students[1].actor, lesson.publicId, NOW);
+    await tests.submit(students[1].actor, fresh.sessionPublicId, token(), NOW);
+    await expect(
+      tests.submit(students[1].actor, fresh.sessionPublicId, token(), NOW),
+    ).rejects.toBeInstanceOf(StudentAlreadyAnsweredError);
+  });
+
+  it('review fix: a multiple-choice option stored in NFD can be chosen and is graded correct', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW, null, {
+      formats: ['MULTIPLE_CHOICE'],
+    });
+    const q = view.questions[0].questionPublicId;
+    const stored = await prisma.answerSession.findUniqueOrThrow({ where: { publicId: q } });
+    const nfd = (stored.options as string[]).map((o) => o.normalize('NFD'));
+    const keyNfd = stored.answerKey.normalize('NFD');
+    expect(keyNfd).not.toBe(stored.answerKey.normalize('NFC')); // Vietnamese meaning
+    await prisma.answerSession.update({
+      where: { publicId: q },
+      data: { options: nfd, answerKey: keyNfd },
+    });
+    // The browser sends NFC (e.g. typed or copied text); it still matches the NFD option.
+    await tests.saveDraft(a.actor, view.sessionPublicId, q, keyNfd.normalize('NFC'), NOW);
+    const resumed = await tests.getTest(a.actor, view.sessionPublicId, NOW);
+    expect(resumed.questions[0].draft).toBe(keyNfd);
+    const done = await tests.submit(a.actor, view.sessionPublicId, token(), NOW);
+    expect(done.result?.questions[0]).toMatchObject({ correct: true });
+  });
+
+  it('review fix: accepted answers apply to their own field only', async () => {
+    const { lesson, students } = await fixture();
+    const [a, b] = students;
+    const policies = async (sessionPublicId: string) =>
+      (
+        await prisma.answerSession.findMany({
+          where: { studySession: { publicId: sessionPublicId } },
+          include: { learningItem: true },
+        })
+      ).map((r) => ({ simplified: r.learningItem.simplified, policy: r.answerPolicy as never }));
+    const zh = await tests.startTest(a.actor, lesson.publicId, NOW, null, {
+      formats: ['TYPING'],
+      typingMode: 'VI_TO_ZH',
+    });
+    const zhPolicies = await policies(zh.sessionPublicId);
+    expect(zhPolicies.find((p) => p.simplified === '你好')?.policy).toMatchObject({
+      field: 'simplified',
+      accepted: ['妳好'],
+    });
+    const py = await tests.startTest(b.actor, lesson.publicId, NOW, null, {
+      formats: ['TYPING'],
+      typingMode: 'ZH_TO_PINYIN',
+    });
+    for (const p of await policies(py.sessionPublicId))
+      expect(p.policy).toMatchObject({ field: 'pinyin', accepted: [] });
   });
 
   it('TEST assignment: teacher configuration wins; Learn never completes it; completion carries the score', async () => {

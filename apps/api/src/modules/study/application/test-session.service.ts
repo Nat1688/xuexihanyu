@@ -22,7 +22,9 @@ import { randomUUID } from 'node:crypto';
 
 import { ContentValidationError } from '../../content/domain/content-errors';
 import {
+  acceptedAnswersFor,
   buildAnswerPolicy,
+  type PolicyField,
   evaluateWithPolicy,
   parseAnswerPolicy,
   questionFieldOf,
@@ -112,6 +114,11 @@ export interface TestSessionServiceDeps {
   readonly answers: AnswerSessionRepository;
   readonly pipeline: SubmissionPipeline;
   readonly newPublicId?: () => string;
+}
+
+/** The finalize token the expiry policy uses (one per Test). */
+function expiryToken(publicId: string): string {
+  return `expired-${publicId}`;
 }
 
 function reconstruct(question: AnswerSessionRecord): ExerciseInstance {
@@ -217,12 +224,16 @@ export class TestSessionService {
       const instance = batches.get(`${p.mode}|${p.format}`)?.get(p.itemId);
       if (!instance) continue;
       const source = sources.get(p.itemId);
+      const field = answerFieldOf(instance.mode) as PolicyField;
       let policy;
       try {
         policy = buildAnswerPolicy({
-          field: answerFieldOf(instance.mode) as 'simplified' | 'pinyin' | 'meaning',
+          field,
           answerKey: instance.answer,
-          accepted: instance.format === 'TYPING' ? source?.acceptedAnswers : undefined,
+          accepted:
+            instance.format === 'TYPING'
+              ? acceptedAnswersFor(source?.acceptedAnswers, field)
+              : undefined,
           traditional: source?.traditional ?? null,
           script: config.script,
         });
@@ -230,7 +241,7 @@ export class TestSessionService {
         // Malformed item data never blocks the Test: fall back to the key alone.
         if (!(error instanceof ContentValidationError)) throw error;
         policy = buildAnswerPolicy({
-          field: answerFieldOf(instance.mode) as 'simplified' | 'pinyin' | 'meaning',
+          field,
           answerKey: instance.answer,
           traditional: source?.traditional ?? null,
           script: config.script,
@@ -273,9 +284,14 @@ export class TestSessionService {
     this.assertStudent(actor);
     let record = await this.deps.tests.findTest(publicId, actor.publicId);
     if (!record) throw new StudentSessionNotFoundError();
-    if (record.status === 'ACTIVE' && record.expiresAt.getTime() <= now.getTime()) {
-      // Expiry policy: finalize with the drafts as they are.
-      await this.finalize(actor, publicId, `expired-${publicId}`, now);
+    const expiredToken = expiryToken(publicId);
+    if (
+      (record.status === 'ACTIVE' && record.expiresAt.getTime() <= now.getTime()) ||
+      (record.status === 'FINALIZING' && record.finalizeToken === expiredToken)
+    ) {
+      // Expiry policy: finalize with the drafts as they are (also resumes an
+      // interrupted expiry finalization).
+      await this.finalize(actor, publicId, expiredToken, now);
       record = (await this.deps.tests.findTest(publicId, actor.publicId))!;
     }
     const rows = await this.deps.tests.listQuestions(publicId, actor.publicId);
@@ -313,18 +329,20 @@ export class TestSessionService {
       (typeof answer !== 'string' || [...answer].length > TEST_LIMITS.draftMaxLength)
     )
       throw new StudentInvalidAnswerError();
-    const value =
-      typeof answer === 'string' && answer.trim() !== '' ? answer.normalize('NFC') : null;
+    let value = typeof answer === 'string' && answer.trim() !== '' ? answer.normalize('NFC') : null;
     if (value !== null) {
-      // A multiple-choice draft must be one of the offered options.
+      // A multiple-choice draft must be one of the offered options. Lesson text is
+      // stored as authored (NFC or NFD), so compare both sides in NFC and keep the
+      // offered option itself as the draft.
       const rows = await this.deps.tests.listQuestions(publicId, actor.publicId);
       const row = rows.find((r) => r.question.publicId === questionPublicId);
       if (!row) throw new StudentSessionNotFoundError();
-      if (
-        row.question.format === 'MULTIPLE_CHOICE' &&
-        !(row.question.options ?? []).includes(value)
-      )
-        throw new StudentInvalidAnswerError();
+      if (row.question.format === 'MULTIPLE_CHOICE') {
+        const chosen = value;
+        const option = (row.question.options ?? []).find((o) => o.normalize('NFC') === chosen);
+        if (option === undefined) throw new StudentInvalidAnswerError();
+        value = option;
+      }
     }
     const outcome = await this.deps.tests.saveDraft(
       publicId,
@@ -341,7 +359,14 @@ export class TestSessionService {
   async submit(actor: TestActor, publicId: string, token: unknown, now: Date): Promise<TestView> {
     this.assertStudent(actor);
     if (!isValidSubmissionToken(token)) throw new StudentInvalidTokenError();
-    await this.finalize(actor, publicId, token, now);
+    const record = await this.deps.tests.findTest(publicId, actor.publicId);
+    if (!record) throw new StudentSessionNotFoundError();
+    // Time ran out (or the expiry finalization already ran): the Test is graded
+    // from its drafts and the student sees the result instead of a conflict.
+    const expired =
+      (record.status === 'ACTIVE' && record.expiresAt.getTime() <= now.getTime()) ||
+      record.finalizeToken === expiryToken(publicId);
+    if (!expired) await this.finalize(actor, publicId, token, now);
     return this.getTest(actor, publicId, now);
   }
 

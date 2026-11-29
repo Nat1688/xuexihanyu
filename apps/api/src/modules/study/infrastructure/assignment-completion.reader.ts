@@ -10,7 +10,9 @@
  *     FINALIZED (M7 adds the derived score).
  *
  * The result shape `{ total, correct, completed }` is the existing view contract.
- * For LEARN it reports items done / items in the best linked session.
+ * For LEARN it reports items done / items in the best linked session. For TEST,
+ * `expired` (additive) marks a Test whose time ran out before it was submitted:
+ * it is finalized from its drafts the next time the student opens it.
  */
 import type { PrismaClient } from '@prisma/client';
 
@@ -33,6 +35,8 @@ export interface AssignmentCompletion {
   total: number;
   correct: number;
   completed: boolean;
+  /** TEST only: time ran out and the Test has not been finalized yet. */
+  expired?: boolean;
 }
 
 type CompletionDb = Pick<
@@ -48,6 +52,7 @@ const TERMINAL_OK: Readonly<Record<'LEARN' | 'TEST', string>> = {
 export async function readAssignmentCompletions(
   db: CompletionDb,
   rows: readonly AssignmentCompletionRow[],
+  now: Date = new Date(),
 ): Promise<Map<string, AssignmentCompletion>> {
   const result = new Map<string, AssignmentCompletion>();
 
@@ -77,6 +82,7 @@ export async function readAssignmentCompletions(
         status: true,
         state: true,
         itemSnapshot: true,
+        expiresAt: true,
         actor: { select: { publicId: true } },
         assignment: { select: { publicId: true } },
       },
@@ -123,7 +129,15 @@ export async function readAssignmentCompletions(
         total = score?.total ?? 0;
         correct = score?.correct ?? 0;
       }
-      result.set(r.assignmentPublicId, { total, correct, completed: Boolean(done) });
+      const latest = own[own.length - 1];
+      const expired =
+        kind === 'TEST' &&
+        !done &&
+        latest?.status === 'ACTIVE' &&
+        latest.expiresAt.getTime() <= now.getTime();
+      const completion: AssignmentCompletion = { total, correct, completed: Boolean(done) };
+      if (expired) completion.expired = true;
+      result.set(r.assignmentPublicId, completion);
     }
   }
   return result;
