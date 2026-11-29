@@ -31,6 +31,11 @@ export interface TestConfig {
   readonly focusItemIds?: readonly string[];
 }
 
+/** The finalize token the expiry policy uses (one per Test). */
+export function expiryToken(testPublicId: string): string {
+  return `expired-${testPublicId}`;
+}
+
 /** M8: bound for targeted-review item lists. */
 export const FOCUS_ITEMS_MAX = 100;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

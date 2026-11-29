@@ -21,6 +21,7 @@ import {
   readLessonCompletions,
 } from '../../content/infrastructure/lesson-completion.reader';
 import { learnProgress, parseLearnState } from '../domain/learn-policy';
+import { expiryToken } from '../domain/test-policy';
 
 export type AssignmentActivity = 'LESSON' | 'LEARN' | 'TEST';
 
@@ -140,7 +141,7 @@ export async function readAssignmentCompletions(
         latest !== undefined &&
         ((latest.status === 'ACTIVE' && latest.expiresAt.getTime() <= now.getTime()) ||
           (latest.status === 'FINALIZING' &&
-            latest.finalizeToken === `expired-${latest.publicId}`));
+            latest.finalizeToken === expiryToken(latest.publicId)));
       const completion: AssignmentCompletion = { total, correct, completed: Boolean(done) };
       if (expired) completion.expired = true;
       result.set(r.assignmentPublicId, completion);

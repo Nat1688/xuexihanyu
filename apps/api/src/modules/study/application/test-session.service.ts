@@ -49,6 +49,7 @@ import {
 } from '../../student/domain';
 import { isValidSubmissionToken } from '../../student/domain/submission-token';
 import {
+  expiryToken,
   finalizeSubmissionToken,
   parseTestConfig,
   planTest,
@@ -114,11 +115,6 @@ export interface TestSessionServiceDeps {
   readonly answers: AnswerSessionRepository;
   readonly pipeline: SubmissionPipeline;
   readonly newPublicId?: () => string;
-}
-
-/** The finalize token the expiry policy uses (one per Test). */
-function expiryToken(publicId: string): string {
-  return `expired-${publicId}`;
 }
 
 function reconstruct(question: AnswerSessionRecord): ExerciseInstance {

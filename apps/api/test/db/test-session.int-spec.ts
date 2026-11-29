@@ -43,6 +43,7 @@ import { PrismaStudentContentReader } from '../../src/modules/student/infrastruc
 import { PrismaStudentProgressReader } from '../../src/modules/student/infrastructure/prisma-student-progress.reader';
 import { StudySessionService } from '../../src/modules/study/application/study-session.service';
 import { TestSessionService } from '../../src/modules/study/application/test-session.service';
+import { expiryToken } from '../../src/modules/study/domain/test-policy';
 import { PrismaStudySessionRepository } from '../../src/modules/study/infrastructure/prisma-study-session.repository';
 import { PrismaTestSessionRepository } from '../../src/modules/study/infrastructure/prisma-test-session.repository';
 import { readAssignmentCompletions } from '../../src/modules/study/infrastructure/assignment-completion.reader';
@@ -463,7 +464,7 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     );
     await prisma.studySession.update({
       where: { publicId: view.sessionPublicId },
-      data: { finalizeToken: `expired-${view.sessionPublicId}` },
+      data: { finalizeToken: expiryToken(view.sessionPublicId) },
     });
     expect((await readAssignmentCompletions(prisma, [row], later)).get(asg.id)?.expired).toBe(true);
 
