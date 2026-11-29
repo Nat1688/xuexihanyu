@@ -78,11 +78,13 @@ export async function readAssignmentCompletions(
       orderBy: [{ createdAt: 'asc' }, { publicId: 'asc' }],
       select: {
         id: true,
+        publicId: true,
         kind: true,
         status: true,
         state: true,
         itemSnapshot: true,
         expiresAt: true,
+        finalizeToken: true,
         actor: { select: { publicId: true } },
         assignment: { select: { publicId: true } },
       },
@@ -130,11 +132,15 @@ export async function readAssignmentCompletions(
         correct = score?.correct ?? 0;
       }
       const latest = own[own.length - 1];
+      // Time ran out and grading has not finished: still ACTIVE past its expiry,
+      // or an interrupted expiry finalization (resumed when the student reopens it).
       const expired =
         kind === 'TEST' &&
         !done &&
-        latest?.status === 'ACTIVE' &&
-        latest.expiresAt.getTime() <= now.getTime();
+        latest !== undefined &&
+        ((latest.status === 'ACTIVE' && latest.expiresAt.getTime() <= now.getTime()) ||
+          (latest.status === 'FINALIZING' &&
+            latest.finalizeToken === `expired-${latest.publicId}`));
       const completion: AssignmentCompletion = { total, correct, completed: Boolean(done) };
       if (expired) completion.expired = true;
       result.set(r.assignmentPublicId, completion);

@@ -76,6 +76,8 @@ export interface EnrollmentRepository {
   findStudent(publicId: string): Promise<StudentLookup | null>;
   /** Idempotent-guard: is the (class, student) pair already enrolled? */
   exists(classPublicId: string, studentPublicId: string): Promise<boolean>;
+  /** How many of these (distinct) students are enrolled in the class, in one query. */
+  countEnrolled(classPublicId: string, studentPublicIds: readonly string[]): Promise<number>;
   enroll(
     classPublicId: string,
     studentPublicId: string,

@@ -411,11 +411,8 @@ export class TeacherService {
       targets = [...new Set(input.studentIds.map((id) => this.requireId(id, 'studentIds')))];
       // Each id is checked against the whole class, not a bounded roster page. A
       // student outside this class answers the same not-found as elsewhere.
-      for (const id of targets) {
-        if (!(await this.deps.enrollments.exists(klass.publicId, id))) {
-          throw new TeacherNotFoundError();
-        }
-      }
+      const enrolledCount = await this.deps.enrollments.countEnrolled(klass.publicId, targets);
+      if (enrolledCount !== targets.length) throw new TeacherNotFoundError();
     }
 
     const lesson = await this.deps.assignments.findPublishedLesson(lessonId);

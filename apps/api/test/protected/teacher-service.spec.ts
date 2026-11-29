@@ -119,6 +119,9 @@ class FakeEnrollmentRepository implements EnrollmentRepository {
   async exists(classPublicId: string, studentPublicId: string): Promise<boolean> {
     return this.pairs.has(`${classPublicId}:${studentPublicId}`);
   }
+  async countEnrolled(classPublicId: string, studentPublicIds: readonly string[]): Promise<number> {
+    return studentPublicIds.filter((id) => this.pairs.has(`${classPublicId}:${id}`)).length;
+  }
   async enroll(
     classPublicId: string,
     studentPublicId: string,
@@ -588,6 +591,16 @@ describe('bulk assignment roster bound (review fix)', () => {
         NOW,
       ),
     ).rejects.toBeInstanceOf(TeacherNotFoundError);
+    // One outsider among enrolled (and repeated) ids refuses the whole request.
+    await expect(
+      f.service.bulkAssign(
+        teacher(),
+        CLASS_A,
+        { lessonId: LESSON_PUBLISHED, studentIds: [ids[0], ids[0], OTHER_STUDENT] },
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(TeacherNotFoundError);
+    expect(f.assignments.rows).toHaveLength(1);
   });
 
   it('focus items inside testConfig go through the lesson check (never stored unvalidated)', async () => {

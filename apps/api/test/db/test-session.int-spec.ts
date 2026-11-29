@@ -452,7 +452,22 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     expect((await readAssignmentCompletions(prisma, [row], NOW)).get(asg.id)?.expired).toBe(
       undefined,
     );
+    // An interrupted expiry finalization (FINALIZING with the expiry token) is still
+    // reported as "time ran out"; a student's own pending submit is not.
+    await prisma.studySession.update({
+      where: { publicId: view.sessionPublicId },
+      data: { status: 'FINALIZING', finalizeToken: 'not-the-expiry-token' },
+    });
+    expect((await readAssignmentCompletions(prisma, [row], later)).get(asg.id)?.expired).toBe(
+      undefined,
+    );
+    await prisma.studySession.update({
+      where: { publicId: view.sessionPublicId },
+      data: { finalizeToken: `expired-${view.sessionPublicId}` },
+    });
+    expect((await readAssignmentCompletions(prisma, [row], later)).get(asg.id)?.expired).toBe(true);
 
+    // Submitting resumes the interrupted expiry finalization.
     const done = await tests.submit(a.actor, view.sessionPublicId, token(), later);
     expect(done.status).toBe('FINALIZED');
     expect(done.result?.score).toMatchObject({ totalQuestions: 4, answered: 1, correct: 1 });

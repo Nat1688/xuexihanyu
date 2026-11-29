@@ -40,6 +40,16 @@ export class PrismaTeacherEnrollmentRepository implements EnrollmentRepository {
     return count > 0;
   }
 
+  async countEnrolled(classPublicId: string, studentPublicIds: readonly string[]): Promise<number> {
+    if (studentPublicIds.length === 0) return 0;
+    return this.prisma.classEnrollment.count({
+      where: {
+        class: { publicId: classPublicId },
+        student: { publicId: { in: [...studentPublicIds] } },
+      },
+    });
+  }
+
   async enroll(
     classPublicId: string,
     studentPublicId: string,
