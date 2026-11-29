@@ -456,7 +456,7 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     // reported as "time ran out"; a student's own pending submit is not.
     await prisma.studySession.update({
       where: { publicId: view.sessionPublicId },
-      data: { status: 'FINALIZING', finalizeToken: 'not-the-expiry-token' },
+      data: { status: 'FINALIZING', finalizeToken: token() },
     });
     expect((await readAssignmentCompletions(prisma, [row], later)).get(asg.id)?.expired).toBe(
       undefined,
