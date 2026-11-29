@@ -2,9 +2,13 @@
  * Review fix F2/F3 — Test draft autosave ordering, debounce and reload restore.
  */
 import {
+  closeDraftSaver,
   DraftSaver,
   draftBackupKey,
+  draftSaverFor,
+  type DraftScreen,
   restorableDrafts,
+  sameDraft,
   type DraftState,
   type DraftStorage,
   type DraftValue,
@@ -30,7 +34,12 @@ function memoryStorage(): DraftStorage & { data: Map<string, string> } {
 
 function harness(
   initial: Record<string, DraftValue> = { q1: null, q2: null },
-  options: { storage?: ReturnType<typeof memoryStorage>; retry?: boolean } = {},
+  options: {
+    storage?: ReturnType<typeof memoryStorage>;
+    retry?: boolean;
+    sessionId?: string;
+    attach?: boolean;
+  } = {},
 ) {
   const states: Record<string, DraftState> = {};
   const calls: Call[] = [];
@@ -40,7 +49,7 @@ function harness(
   const storage = options.storage ?? memoryStorage();
   const saver = new DraftSaver(
     {
-      sessionId: 'S1',
+      sessionId: options.sessionId ?? 'S1',
       storage,
       delayMs: 600,
       send: (questionId, value, keepalive) =>
@@ -56,14 +65,17 @@ function harness(
             reject,
           });
         }),
-      onStateChange: (q, state) => void (states[q] = state),
-      onError: (_q, error) => errors.push(error),
       shouldRetry: () => options.retry ?? true,
       retryMs: 3_000,
     },
     initial,
   );
-  return { saver, calls, server, errors, storage, states };
+  const screen: DraftScreen = {
+    onStateChange: (q, state) => void (states[q] = state),
+    onError: (_q, error) => errors.push(error),
+  };
+  if (options.attach ?? true) saver.attach(screen);
+  return { saver, calls, server, errors, storage, states, screen };
 }
 
 const tick = () => new Promise((r) => setImmediate(r));
@@ -199,10 +211,10 @@ describe('DraftSaver (review fix F2/F3)', () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    expect(states.q1).toBe('failed');
+    expect(states.q1).toBe('retrying');
     jest.advanceTimersByTime(3_000);
     expect(calls).toHaveLength(2);
-    expect(states.q1).toBe('failed');
+    expect(states.q1).toBe('saving');
     calls[1].resolve();
     jest.useRealTimers();
     await tick();
@@ -222,20 +234,97 @@ describe('DraftSaver (review fix F2/F3)', () => {
     expect(states.q1).toBe('failed');
   });
 
-  it('review L4: a detached saver keeps saving but no longer overwrites the local copy', async () => {
-    const storage = memoryStorage();
-    const old = harness(undefined, { storage });
-    old.saver.change('q1', 'old', false);
-    old.saver.detach();
-    const fresh = harness(undefined, { storage });
-    fresh.saver.change('q2', 'new', false);
-    const flushed = old.saver.flush();
-    old.calls[0].resolve();
-    await flushed;
-    old.saver.close();
-    expect(JSON.parse(storage.data.get(draftBackupKey('S1'))!)).toEqual({
-      q2: { value: 'new', base: null },
-    });
+  it('review N1: a screen that went away stops retrying, so it cannot overwrite a newer answer', async () => {
+    jest.useFakeTimers();
+    const { saver, calls, screen, server } = harness();
+    saver.change('q1', 'A', true);
+    saver.detach(screen); // the student left the Test screen
+    calls[0].reject(new Error('offline'));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    jest.advanceTimersByTime(60_000);
+    expect(calls).toHaveLength(1); // no retry loop without a screen
+    // The reopened screen takes over the SAME saver and resumes the pending value.
+    const states: Record<string, DraftState> = {};
+    saver.attach({ onStateChange: (q, st) => void (states[q] = st), onError: () => undefined });
+    expect(calls.map((c) => c.value)).toEqual(['A', 'A']);
+    saver.change('q1', 'B', true); // waits for the resumed request
+    calls[1].resolve();
+    jest.useRealTimers();
+    await tick();
+    calls[2].resolve();
+    await tick();
+    expect(calls.map((c) => c.value)).toEqual(['A', 'A', 'B']);
+    expect(server.q1).toBe('B');
+    expect(states.q1).toBe('idle');
+  });
+
+  it('review N1: one saver per Test session; a closed Test gets a new one', () => {
+    const make = () => harness(undefined, { sessionId: 'S-reg', attach: false }).saver;
+    const first = draftSaverFor('S-reg', make);
+    expect(draftSaverFor('S-reg', make)).toBe(first);
+    closeDraftSaver('S-reg');
+    expect(first.isClosed).toBe(true);
+    expect(draftSaverFor('S-reg', make)).not.toBe(first);
+    closeDraftSaver('S-reg');
+  });
+
+  it('review N2: a refused save is "failed" (waits for the student), a network error is "retrying"', async () => {
+    const refused = harness(undefined, { retry: false });
+    refused.saver.change('q1', 'A', true);
+    refused.calls[0].reject(new Error('400'));
+    await tick();
+    expect(refused.states.q1).toBe('failed');
+    jest.useFakeTimers();
+    const offline = harness();
+    offline.saver.change('q1', 'A', true);
+    offline.calls[0].reject(new Error('offline'));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(offline.states.q1).toBe('retrying');
+    offline.saver.close();
+  });
+
+  it('review N4: currentValues() includes answers already saved', async () => {
+    const { saver, calls } = harness({ q1: null, q2: null });
+    saver.change('q1', 'A', true);
+    calls[0].resolve();
+    await tick();
+    expect(saver.currentValues()).toEqual({ q1: 'A', q2: null });
+  });
+
+  it('review N5: a keepalive save is tracked; a later change waits for it', async () => {
+    const { saver, calls, server } = harness();
+    saver.change('q1', 'A', false);
+    saver.flushOnUnload(); // keepalive A on the wire
+    expect(saver.hasPending()).toBe(true);
+    saver.change('q1', 'B', true); // page came back (bfcache) and the student changes it
+    expect(calls.map((c) => [c.value, c.keepalive])).toEqual([['A', true]]);
+    calls[0].resolve();
+    await tick();
+    expect(calls.map((c) => [c.value, c.keepalive])).toEqual([
+      ['A', true],
+      ['B', false],
+    ]);
+    calls[1].resolve();
+    await tick();
+    expect(server.q1).toBe('B');
+  });
+
+  it('review N6: reverting to the saved value clears the failed state', async () => {
+    const { saver, calls, states } = harness({ q1: 'X', q2: null }, { retry: false });
+    saver.change('q1', 'A', true);
+    calls[0].reject(new Error('400'));
+    await tick();
+    expect(states.q1).toBe('failed');
+    saver.change('q1', 'X', true);
+    await tick();
+    expect(states.q1).toBe('idle');
+    saver.change('q1', 'Y', false);
+    expect(states.q1).toBe('saving');
+    saver.close();
   });
 
   it('review M1: pendingValues() returns what the student sees but the server has not confirmed', async () => {
@@ -245,5 +334,13 @@ describe('DraftSaver (review fix F2/F3)', () => {
     calls[0].resolve();
     await tick();
     expect(saver.pendingValues()).toEqual({});
+  });
+
+  it('review N3: a restored NFC choice still matches an option authored in NFD', () => {
+    const option = 'xin chào'.normalize('NFD');
+    const restored = 'xin chào'.normalize('NFC');
+    expect(restored === option).toBe(false);
+    expect(sameDraft(restored, option)).toBe(true);
+    expect(sameDraft(null, option)).toBe(false);
   });
 });

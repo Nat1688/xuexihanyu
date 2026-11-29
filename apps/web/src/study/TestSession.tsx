@@ -14,8 +14,12 @@ import { ApiError } from '../api/client';
 import { testApi, type TestView } from '../api/study';
 import { testError } from './learn-errors';
 import {
+  closeDraftSaver,
   DraftSaver,
+  draftSaverFor,
   restorableDrafts,
+  sameDraft,
+  type DraftScreen,
   type DraftState,
   type DraftStorage,
   type DraftValue,
@@ -78,6 +82,13 @@ export function TestSession({
   const testRef = useRef<TestView | null>(null);
   /** Latest handler for a failed draft save (kept in a ref for the saver's callbacks). */
   const onSaveError = useRef<(err: unknown) => void>(() => undefined);
+  /** This screen, as the Test's draft saver sees it (one object per mounted screen). */
+  const screen = useRef<DraftScreen>({
+    onStateChange: (questionId, state) => {
+      if (mounted.current) setSaving((s) => ({ ...s, [questionId]: state }));
+    },
+    onError: (_questionId, err) => onSaveError.current(err),
+  });
 
   const fail = useCallback(
     (err: unknown) => {
@@ -95,58 +106,53 @@ export function TestSession({
       view.questions.map((q) => [q.questionId, q.draft ?? null]),
     );
     if (view.status !== 'ACTIVE') {
-      saver.current?.close();
       saver.current = null;
+      closeDraftSaver(view.sessionId);
       setSaving({});
       setAnswers(Object.fromEntries(view.questions.map((q) => [q.questionId, q.draft ?? ''])));
       return;
     }
-    if (saver.current?.sessionId !== view.sessionId) {
-      saver.current?.close();
+    if (saver.current && saver.current.sessionId !== view.sessionId) {
+      saver.current.detach(screen.current);
+      saver.current = null;
+    }
+    let restored: Record<string, DraftValue> = {};
+    const drafts = draftSaverFor(view.sessionId, () => {
+      // A new saver: unsaved input from before a reload is restored from the local copy.
       const storage = sessionStore();
-      const restored = restorableDrafts(storage, view.sessionId, server);
-      saver.current = new DraftSaver(
+      restored = restorableDrafts(storage, view.sessionId, server);
+      return new DraftSaver(
         {
           sessionId: view.sessionId,
           storage,
           send: (questionId, value, keepalive) =>
             testApi.draft(view.sessionId, questionId, value, keepalive),
-          onStateChange: (questionId, state) => {
-            if (mounted.current) setSaving((s) => ({ ...s, [questionId]: state }));
-          },
-          onError: (_questionId, err) => onSaveError.current(err),
           // Network and server errors are retried; a refused or closed draft is not.
           shouldRetry: (err) => !(err instanceof ApiError) || err.status >= 500,
         },
         server,
       );
-      setAnswers(
-        Object.fromEntries(
-          view.questions.map((q) => [
-            q.questionId,
-            (q.questionId in restored ? restored[q.questionId] : q.draft) ?? '',
-          ]),
-        ),
-      );
-      // Unsaved input from before a reload is saved again right away.
-      for (const [questionId, value] of Object.entries(restored))
-        saver.current.change(questionId, value ?? '', true);
-      return;
-    }
-    // Same Test again (e.g. a second start): keep what the student has not saved yet.
-    const pending = saver.current.pendingValues();
+    });
+    saver.current = drafts;
+    // What the student entered wins over the server copy: the saver's values (kept
+    // across a second start or a reopened screen), then anything restored.
+    const current = { ...drafts.currentValues(), ...restored };
     setAnswers(
       Object.fromEntries(
         view.questions.map((q) => [
           q.questionId,
-          (q.questionId in pending ? pending[q.questionId] : q.draft) ?? '',
+          (q.questionId in current ? current[q.questionId] : q.draft) ?? '',
         ]),
       ),
     );
+    drafts.attach(screen.current);
+    for (const [questionId, value] of Object.entries(restored))
+      drafts.change(questionId, value ?? '', true);
   }, []);
 
   useEffect(() => {
     mounted.current = true;
+    const me = screen.current;
     (async () => {
       try {
         const view = await testApi.start(lessonId, assignmentId ?? null);
@@ -159,19 +165,27 @@ export function TestSession({
     })();
     return () => {
       mounted.current = false;
-      // Leaving the screen: send what is still unsaved. The old saver no longer owns
-      // the local copy, so a reopened screen's copy is never overwritten by it.
+      // Leaving the screen: send what is still unsaved. The saver stays the Test's
+      // only saver, so a reopened screen takes it over instead of racing it.
       const leaving = saver.current;
       saver.current = null;
-      leaving?.detach();
+      leaving?.detach(me);
       void leaving?.flush();
     };
   }, [lessonId, assignmentId, accept, fail]);
 
   useEffect(() => {
     const onHide = () => saver.current?.flushOnUnload();
+    // Back from the back/forward cache: continue saving what is still pending.
+    const onShow = (event: Event) => {
+      if ((event as PageTransitionEvent).persisted) saver.current?.attach(screen.current);
+    };
     globalThis.addEventListener?.('pagehide', onHide);
-    return () => globalThis.removeEventListener?.('pagehide', onHide);
+    globalThis.addEventListener?.('pageshow', onShow);
+    return () => {
+      globalThis.removeEventListener?.('pagehide', onHide);
+      globalThis.removeEventListener?.('pageshow', onShow);
+    };
   }, []);
 
   /** The Test was closed elsewhere (submitted, or time ran out): show its current state. */
@@ -235,6 +249,7 @@ export function TestSession({
 
   const unanswered = test ? test.questions.filter((q) => !answers[q.questionId]?.trim()).length : 0;
   const pendingSave = Object.values(saving).some((s) => s === 'saving');
+  const retryingSave = Object.values(saving).some((s) => s === 'retrying');
   const failedSave = Object.values(saving).some((s) => s === 'failed');
 
   return (
@@ -310,10 +325,12 @@ export function TestSession({
           </p>
           <p className="clp-muted" role="status" aria-live="polite">
             {failedSave
-              ? 'Chưa lưu được một số câu trả lời. Đang thử lại…'
-              : pendingSave
-                ? 'Đang lưu câu trả lời…'
-                : 'Đã lưu mọi câu trả lời.'}
+              ? 'Chưa lưu được một số câu trả lời. Hãy sửa lại câu đó rồi thử lại.'
+              : retryingSave
+                ? 'Chưa lưu được một số câu trả lời. Đang thử lại…'
+                : pendingSave
+                  ? 'Đang lưu câu trả lời…'
+                  : 'Đã lưu mọi câu trả lời.'}
           </p>
           <ol className="test__list">
             {test.questions.map((q) => (
@@ -343,10 +360,12 @@ export function TestSession({
                         key={option}
                         type="button"
                         role="radio"
-                        aria-checked={answers[q.questionId] === option}
+                        aria-checked={sameDraft(answers[q.questionId] ?? null, option)}
                         className={
                           'clp-button clp-button--secondary learn__option' +
-                          (answers[q.questionId] === option ? ' test__option--chosen' : '')
+                          (sameDraft(answers[q.questionId] ?? null, option)
+                            ? ' test__option--chosen'
+                            : '')
                         }
                         disabled={busy}
                         onClick={() => change(q.questionId, option, true)}
@@ -372,7 +391,7 @@ export function TestSession({
                 )}
                 {saving[q.questionId] === 'saving' ? (
                   <p className="clp-muted">Đang lưu…</p>
-                ) : saving[q.questionId] === 'failed' ? (
+                ) : saving[q.questionId] === 'failed' || saving[q.questionId] === 'retrying' ? (
                   <p className="clp-error">Chưa lưu được câu này.</p>
                 ) : null}
               </li>
