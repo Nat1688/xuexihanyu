@@ -13,7 +13,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import { testApi, type TestView } from '../api/study';
 import { testError } from './learn-errors';
-import { DraftSaver, restorableDrafts, type DraftStorage, type DraftValue } from './test-drafts';
+import {
+  DraftSaver,
+  restorableDrafts,
+  type DraftState,
+  type DraftStorage,
+  type DraftValue,
+} from './test-drafts';
 import './study.css';
 
 function newToken(): string {
@@ -34,6 +40,9 @@ function submitToken(sessionId: string): string {
     return newToken();
   }
 }
+
+/** Mirrors the server's draft limit (TEST_LIMITS.draftMaxLength). */
+const TEST_DRAFT_MAX_LENGTH = 500;
 
 function sessionStore(): DraftStorage | null {
   try {
@@ -60,7 +69,7 @@ export function TestSession({
 }: TestSessionProps) {
   const [test, setTest] = useState<TestView | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState<Record<string, DraftState>>({});
   const [busy, setBusy] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,10 +111,12 @@ export function TestSession({
           storage,
           send: (questionId, value, keepalive) =>
             testApi.draft(view.sessionId, questionId, value, keepalive),
-          onPendingChange: (questionId, pending) => {
-            if (mounted.current) setSaving((s) => ({ ...s, [questionId]: pending }));
+          onStateChange: (questionId, state) => {
+            if (mounted.current) setSaving((s) => ({ ...s, [questionId]: state }));
           },
           onError: (_questionId, err) => onSaveError.current(err),
+          // Network and server errors are retried; a refused or closed draft is not.
+          shouldRetry: (err) => !(err instanceof ApiError) || err.status >= 500,
         },
         server,
       );
@@ -122,7 +133,16 @@ export function TestSession({
         saver.current.change(questionId, value ?? '', true);
       return;
     }
-    setAnswers(Object.fromEntries(view.questions.map((q) => [q.questionId, q.draft ?? ''])));
+    // Same Test again (e.g. a second start): keep what the student has not saved yet.
+    const pending = saver.current.pendingValues();
+    setAnswers(
+      Object.fromEntries(
+        view.questions.map((q) => [
+          q.questionId,
+          (q.questionId in pending ? pending[q.questionId] : q.draft) ?? '',
+        ]),
+      ),
+    );
   }, []);
 
   useEffect(() => {
@@ -139,8 +159,12 @@ export function TestSession({
     })();
     return () => {
       mounted.current = false;
-      // Leaving the screen: send what is still unsaved.
-      void saver.current?.flush();
+      // Leaving the screen: send what is still unsaved. The old saver no longer owns
+      // the local copy, so a reopened screen's copy is never overwritten by it.
+      const leaving = saver.current;
+      saver.current = null;
+      leaving?.detach();
+      void leaving?.flush();
     };
   }, [lessonId, assignmentId, accept, fail]);
 
@@ -210,7 +234,8 @@ export function TestSession({
   }
 
   const unanswered = test ? test.questions.filter((q) => !answers[q.questionId]?.trim()).length : 0;
-  const pendingSave = Object.values(saving).some(Boolean);
+  const pendingSave = Object.values(saving).some((s) => s === 'saving');
+  const failedSave = Object.values(saving).some((s) => s === 'failed');
 
   return (
     <section className="tw-panel learn" aria-busy={busy} aria-label="Bài kiểm tra">
@@ -284,7 +309,11 @@ export function TestSession({
             nộp bài.
           </p>
           <p className="clp-muted" role="status" aria-live="polite">
-            {pendingSave ? 'Đang lưu câu trả lời…' : 'Đã lưu mọi câu trả lời.'}
+            {failedSave
+              ? 'Chưa lưu được một số câu trả lời. Đang thử lại…'
+              : pendingSave
+                ? 'Đang lưu câu trả lời…'
+                : 'Đã lưu mọi câu trả lời.'}
           </p>
           <ol className="test__list">
             {test.questions.map((q) => (
@@ -333,6 +362,7 @@ export function TestSession({
                       className="clp-input"
                       lang="zh"
                       autoComplete="off"
+                      maxLength={TEST_DRAFT_MAX_LENGTH}
                       value={answers[q.questionId] ?? ''}
                       disabled={busy}
                       onChange={(event) => change(q.questionId, event.target.value, false)}
@@ -340,7 +370,11 @@ export function TestSession({
                     />
                   </label>
                 )}
-                {saving[q.questionId] ? <p className="clp-muted">Đang lưu…</p> : null}
+                {saving[q.questionId] === 'saving' ? (
+                  <p className="clp-muted">Đang lưu…</p>
+                ) : saving[q.questionId] === 'failed' ? (
+                  <p className="clp-error">Chưa lưu được câu này.</p>
+                ) : null}
               </li>
             ))}
           </ol>

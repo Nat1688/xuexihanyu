@@ -5,6 +5,7 @@ import {
   DraftSaver,
   draftBackupKey,
   restorableDrafts,
+  type DraftState,
   type DraftStorage,
   type DraftValue,
 } from '../src/study/test-drafts';
@@ -27,12 +28,16 @@ function memoryStorage(): DraftStorage & { data: Map<string, string> } {
   };
 }
 
-function harness(initial: Record<string, DraftValue> = { q1: null, q2: null }) {
+function harness(
+  initial: Record<string, DraftValue> = { q1: null, q2: null },
+  options: { storage?: ReturnType<typeof memoryStorage>; retry?: boolean } = {},
+) {
+  const states: Record<string, DraftState> = {};
   const calls: Call[] = [];
   /** What the "server" holds, applied in the order requests ARRIVE (resolve). */
   const server: Record<string, DraftValue> = { ...initial };
   const errors: unknown[] = [];
-  const storage = memoryStorage();
+  const storage = options.storage ?? memoryStorage();
   const saver = new DraftSaver(
     {
       sessionId: 'S1',
@@ -51,12 +56,14 @@ function harness(initial: Record<string, DraftValue> = { q1: null, q2: null }) {
             reject,
           });
         }),
-      onPendingChange: () => undefined,
+      onStateChange: (q, state) => void (states[q] = state),
       onError: (_q, error) => errors.push(error),
+      shouldRetry: () => options.retry ?? true,
+      retryMs: 3_000,
     },
     initial,
   );
-  return { saver, calls, server, errors, storage };
+  return { saver, calls, server, errors, storage, states };
 }
 
 const tick = () => new Promise((r) => setImmediate(r));
@@ -153,5 +160,90 @@ describe('DraftSaver (review fix F2/F3)', () => {
     const { saver, calls } = harness({ q1: 'A' });
     saver.change('q1', '   ', true);
     expect(calls[0].value).toBeNull();
+  });
+
+  it('review L1: the unload flush never sends a second request for a question already on the wire', () => {
+    const { saver, calls } = harness();
+    saver.change('q1', 'A', true); // in flight
+    saver.change('q1', 'B', true); // waits for A
+    saver.change('q2', '你好', false); // nothing in flight
+    saver.flushOnUnload();
+    expect(calls.map((c) => [c.questionId, c.value, c.keepalive])).toEqual([
+      ['q1', 'A', false],
+      ['q2', '你好', true],
+    ]);
+  });
+
+  it('review L2: values are compared in NFC, so a decomposed draft is not thrown away as stale', async () => {
+    const nfd = 'nǐ'.normalize('NFD'); // decomposed: n + i + combining caron
+    const storage = memoryStorage();
+    const { saver } = harness({ q1: 'nǐ', q2: null }, { storage });
+    saver.change('q1', nfd + ' hǎo', false);
+    // The server stores NFC; the local copy must still match its base after reload.
+    expect(restorableDrafts(storage, 'S1', { q1: 'nǐ'.normalize('NFD'), q2: null })).toEqual({
+      q1: (nfd + ' hǎo').normalize('NFC'),
+    });
+    // Re-sending the same text in another normal form is not a pending change.
+    const same = harness({ q1: 'nǐ', q2: null });
+    same.saver.change('q1', 'nǐ'.normalize('NFD'), true);
+    await tick();
+    expect(same.calls).toHaveLength(0);
+    expect(same.saver.hasPending()).toBe(false);
+  });
+
+  it('review L3: a failed save is reported as failed and retried automatically', async () => {
+    jest.useFakeTimers();
+    const { saver, calls, states } = harness();
+    saver.change('q1', 'A', true);
+    calls[0].reject(new Error('offline'));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(states.q1).toBe('failed');
+    jest.advanceTimersByTime(3_000);
+    expect(calls).toHaveLength(2);
+    expect(states.q1).toBe('failed');
+    calls[1].resolve();
+    jest.useRealTimers();
+    await tick();
+    expect(states.q1).toBe('idle');
+  });
+
+  it('review L3: a refused save (shouldRetry false) is not retried in a loop', async () => {
+    jest.useFakeTimers();
+    const { saver, calls, states } = harness(undefined, { retry: false });
+    saver.change('q1', 'A', true);
+    calls[0].reject(new Error('400'));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    jest.advanceTimersByTime(60_000);
+    expect(calls).toHaveLength(1);
+    expect(states.q1).toBe('failed');
+  });
+
+  it('review L4: a detached saver keeps saving but no longer overwrites the local copy', async () => {
+    const storage = memoryStorage();
+    const old = harness(undefined, { storage });
+    old.saver.change('q1', 'old', false);
+    old.saver.detach();
+    const fresh = harness(undefined, { storage });
+    fresh.saver.change('q2', 'new', false);
+    const flushed = old.saver.flush();
+    old.calls[0].resolve();
+    await flushed;
+    old.saver.close();
+    expect(JSON.parse(storage.data.get(draftBackupKey('S1'))!)).toEqual({
+      q2: { value: 'new', base: null },
+    });
+  });
+
+  it('review M1: pendingValues() returns what the student sees but the server has not confirmed', async () => {
+    const { saver, calls } = harness({ q1: 'A', q2: null });
+    saver.change('q2', '你好', true);
+    expect(saver.pendingValues()).toEqual({ q2: '你好' });
+    calls[0].resolve();
+    await tick();
+    expect(saver.pendingValues()).toEqual({});
   });
 });

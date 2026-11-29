@@ -75,17 +75,28 @@ export class PrismaTestSessionRepository {
   /**
    * The student's Test for an assignment, in any state (ACTIVE, expired, FINALIZING,
    * FINALIZED). An assignment is one Test: a new attempt is a new assignment cycle.
+   *
+   * Data written before this rule may hold several Tests for one assignment. The
+   * earliest FINALIZED one is preferred, the same Test the assignment completion
+   * reports to the teacher; otherwise the newest.
    */
   async findAssignedTest(
     actorPublicId: string,
     assignmentPublicId: string,
   ): Promise<string | null> {
+    const where = {
+      actor: { publicId: actorPublicId },
+      assignment: { publicId: assignmentPublicId },
+      kind: 'TEST' as const,
+    };
+    const finalized = await this.prisma.studySession.findFirst({
+      where: { ...where, status: 'FINALIZED' },
+      orderBy: [{ createdAt: 'asc' }, { publicId: 'asc' }],
+      select: { publicId: true },
+    });
+    if (finalized) return finalized.publicId;
     const row = await this.prisma.studySession.findFirst({
-      where: {
-        actor: { publicId: actorPublicId },
-        assignment: { publicId: assignmentPublicId },
-        kind: 'TEST',
-      },
+      where,
       orderBy: [{ createdAt: 'desc' }, { publicId: 'asc' }],
       select: { publicId: true },
     });

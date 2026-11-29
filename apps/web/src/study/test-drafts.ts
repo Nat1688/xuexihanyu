@@ -7,16 +7,23 @@
  *   the network would deliver concurrent requests out of order.
  * - Typing is saved after a short pause (debounce), on blur, before submitting and,
  *   best effort, when the page is hidden or unloaded (`keepalive`).
+ * - A failed save is shown as failed and retried after a pause.
  * - Unsaved values are mirrored in sessionStorage with the server value they were
  *   based on, so a reload restores what the student typed unless the server draft
- *   changed meanwhile (for example on another device).
+ *   changed meanwhile (for example on another device). Values are compared in
+ *   Unicode NFC, as the server stores them.
  */
 
 export type DraftValue = string | null;
 
-/** The value the server stores for a raw input (blank = no answer). */
+/** The value the server stores for a raw input (blank = no answer, text in NFC). */
 export function draftValue(raw: string): DraftValue {
-  return raw.trim() ? raw : null;
+  return raw.trim() ? raw.normalize('NFC') : null;
+}
+
+/** Compare two drafts the way the server does (Unicode NFC). */
+function sameDraft(a: DraftValue | undefined, b: DraftValue | undefined): boolean {
+  return (a ?? null)?.normalize('NFC') === (b ?? null)?.normalize('NFC');
 }
 
 export type DraftStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -58,36 +65,48 @@ export function restorableDrafts(
     if (!(questionId in serverDrafts) || !entry || typeof entry !== 'object') continue;
     const value = typeof entry.value === 'string' ? entry.value : null;
     const base = typeof entry.base === 'string' ? entry.base : null;
-    if (base === serverDrafts[questionId] && value !== base) restored[questionId] = value;
+    if (sameDraft(base, serverDrafts[questionId]) && !sameDraft(value, base))
+      restored[questionId] = value;
   }
   return restored;
 }
 
+/** Per question: nothing to do, a save is pending or running, or the last save failed. */
+export type DraftState = 'idle' | 'saving' | 'failed';
+
 export interface DraftSaverDeps {
   readonly sessionId: string;
   send(questionId: string, value: DraftValue, keepalive: boolean): Promise<unknown>;
-  onPendingChange(questionId: string, pending: boolean): void;
+  onStateChange(questionId: string, state: DraftState): void;
   onError(questionId: string, error: unknown): void;
+  /** Whether a failed save is retried automatically (default: yes). */
+  shouldRetry?(error: unknown): boolean;
   readonly storage?: DraftStorage | null;
   readonly delayMs?: number;
+  readonly retryMs?: number;
 }
 
 export const DRAFT_SAVE_DELAY_MS = 600;
+export const DRAFT_RETRY_MS = 3_000;
 
 export class DraftSaver {
   private readonly saved = new Map<string, DraftValue>();
   private readonly desired = new Map<string, DraftValue>();
   private readonly running = new Map<string, Promise<void>>();
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly failed = new Set<string>();
   private closed = false;
+  /** No longer the screen's saver: keep saving, but stop touching the local copy. */
+  private detached = false;
 
   constructor(
     private readonly deps: DraftSaverDeps,
     initial: Readonly<Record<string, DraftValue>>,
   ) {
     for (const [questionId, value] of Object.entries(initial)) {
-      this.saved.set(questionId, value);
-      this.desired.set(questionId, value);
+      const v = value === null ? null : value.normalize('NFC');
+      this.saved.set(questionId, v);
+      this.desired.set(questionId, v);
     }
   }
 
@@ -99,19 +118,7 @@ export class DraftSaver {
   change(questionId: string, raw: string, immediate = false): void {
     if (this.closed) return;
     this.desired.set(questionId, draftValue(raw));
-    this.clearTimer(questionId);
-    if (immediate) {
-      void this.pump(questionId);
-    } else {
-      this.timers.set(
-        questionId,
-        setTimeout(() => {
-          this.timers.delete(questionId);
-          void this.pump(questionId);
-        }, this.deps.delayMs ?? DRAFT_SAVE_DELAY_MS),
-      );
-    }
-    this.notify(questionId);
+    this.schedule(questionId, immediate ? 0 : (this.deps.delayMs ?? DRAFT_SAVE_DELAY_MS));
   }
 
   /** Save every pending value now and wait until all saves have settled. */
@@ -127,20 +134,37 @@ export class DraftSaver {
     return false;
   }
 
-  /** Page is going away: send unsaved values with `keepalive` (best effort). */
+  /** The values not yet confirmed by the server (what the student currently sees). */
+  pendingValues(): Record<string, DraftValue> {
+    const out: Record<string, DraftValue> = {};
+    for (const [id, value] of this.desired) if (this.isPending(id)) out[id] = value;
+    return out;
+  }
+
+  /**
+   * Page is going away: send unsaved values with `keepalive` (best effort). A
+   * question whose save is already on the wire is skipped, so requests for one
+   * question never overtake each other; its local copy restores it on reload.
+   */
   flushOnUnload(): void {
     if (this.closed) return;
     for (const [id, value] of this.desired) {
-      if (value === this.saved.get(id)) continue;
+      if (sameDraft(value, this.saved.get(id)) || this.running.has(id)) continue;
       this.clearTimer(id);
       this.deps.send(id, value, true).catch(() => undefined);
     }
+  }
+
+  /** Stop writing the local copy (a newer screen owns it); pending saves still run. */
+  detach(): void {
+    this.detached = true;
   }
 
   /** The Test is no longer editable: stop saving and forget local copies. */
   close(): void {
     this.closed = true;
     for (const id of [...this.timers.keys()]) this.clearTimer(id);
+    if (this.detached) return;
     try {
       this.deps.storage?.removeItem(draftBackupKey(this.deps.sessionId));
     } catch {
@@ -150,8 +174,26 @@ export class DraftSaver {
 
   private isPending(id: string): boolean {
     return (
-      this.running.has(id) || this.timers.has(id) || this.desired.get(id) !== this.saved.get(id)
+      this.running.has(id) ||
+      this.timers.has(id) ||
+      !sameDraft(this.desired.get(id), this.saved.get(id))
     );
+  }
+
+  private schedule(id: string, delayMs: number): void {
+    this.clearTimer(id);
+    if (delayMs <= 0) {
+      void this.pump(id);
+    } else {
+      this.timers.set(
+        id,
+        setTimeout(() => {
+          this.timers.delete(id);
+          void this.pump(id);
+        }, delayMs),
+      );
+    }
+    this.notify(id);
   }
 
   private clearTimer(id: string): void {
@@ -163,21 +205,29 @@ export class DraftSaver {
   private pump(id: string): Promise<void> {
     const running = this.running.get(id);
     if (running) return running;
+    let retry = false;
     const work = (async () => {
       while (!this.closed) {
         const want = this.desired.get(id);
-        if (want === undefined || want === this.saved.get(id)) break;
+        if (want === undefined || sameDraft(want, this.saved.get(id))) break;
         try {
           await this.deps.send(id, want, false);
           this.saved.set(id, want);
+          this.failed.delete(id);
         } catch (error) {
+          this.failed.add(id);
           this.deps.onError(id, error);
+          retry = this.deps.shouldRetry?.(error) ?? true;
           break;
         }
       }
     })().finally(() => {
       this.running.delete(id);
-      this.notify(id);
+      if (retry && !this.closed && !this.timers.has(id)) {
+        this.schedule(id, this.deps.retryMs ?? DRAFT_RETRY_MS);
+      } else {
+        this.notify(id);
+      }
     });
     this.running.set(id, work);
     this.notify(id);
@@ -186,16 +236,21 @@ export class DraftSaver {
 
   private notify(id: string): void {
     this.writeBackup();
-    this.deps.onPendingChange(id, this.isPending(id));
+    const state: DraftState = !this.isPending(id)
+      ? 'idle'
+      : this.failed.has(id)
+        ? 'failed'
+        : 'saving';
+    this.deps.onStateChange(id, state);
   }
 
   private writeBackup(): void {
     const storage = this.deps.storage;
-    if (!storage || this.closed) return;
+    if (!storage || this.closed || this.detached) return;
     const entries: Record<string, BackupEntry> = {};
     for (const [id, value] of this.desired) {
       const base = this.saved.get(id) ?? null;
-      if (value !== base) entries[id] = { value, base };
+      if (!sameDraft(value, base)) entries[id] = { value, base };
     }
     const key = draftBackupKey(this.deps.sessionId);
     try {

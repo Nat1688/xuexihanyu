@@ -672,5 +672,18 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     const again = await tests.startTest(a.actor, lesson.publicId, later);
     expect(again.sessionPublicId).not.toBe(free.sessionPublicId);
     expect(again.status).toBe('ACTIVE');
+
+    // Legacy data (before this rule) with a newer ACTIVE Test on the same assignment:
+    // the student sees the FINALIZED Test the teacher's completion reports.
+    const assignmentRow = await prisma.lessonAssignment.findUniqueOrThrow({
+      where: { publicId: submitted.id },
+    });
+    await prisma.studySession.update({
+      where: { publicId: again.sessionPublicId },
+      data: { assignmentId: assignmentRow.id },
+    });
+    const legacy = await tests.startTest(a.actor, lesson.publicId, later, submitted.id);
+    expect(legacy.sessionPublicId).toBe(first.sessionPublicId);
+    expect(legacy.status).toBe('FINALIZED');
   });
 });
