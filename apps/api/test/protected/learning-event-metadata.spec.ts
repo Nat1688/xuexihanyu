@@ -49,6 +49,10 @@ describe('validateEventMetadata — allow-list (CP-03)', () => {
       'durationMs',
       'feedbackCode',
       'source',
+      // M2b (approved contract change): v2-only evidence context keys.
+      'context',
+      'activity',
+      'studySessionRef',
     ]);
   });
 

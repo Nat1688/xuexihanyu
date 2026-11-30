@@ -285,7 +285,12 @@ describeDb('mastery projection persistence (clp_test)', () => {
               if (writes === 2) throw new Error('simulated second projection failure');
               return delegate.replace(projection);
             },
-            replaceMany: (projections) => delegate.replaceMany(projections),
+            // M5 (O4): derive writes through one batched replaceMany. Persist the
+            // first projection, then fail, so the transaction must roll it back.
+            replaceMany: async (projections) => {
+              await delegate.replaceMany(projections.slice(0, 1));
+              throw new Error('simulated second projection failure');
+            },
             clear: () => delegate.clear(),
           };
           return operation({ ...resources, projections: failingProjections });

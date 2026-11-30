@@ -6,12 +6,16 @@ export interface EnrolledClass {
   enrolledAt: string;
 }
 export interface ClassAssignment {
-  completion?: { total: number; correct: number; completed: boolean };
+  completion?: { total: number; correct: number; completed: boolean; expired?: boolean };
   assignmentId: string;
   classId: string;
   classTitle: string;
   lessonId: string;
   lessonTitle: string;
+  /** M6: LESSON (luyện tập), LEARN (học thích ứng) or TEST. */
+  activity?: 'LESSON' | 'LEARN' | 'TEST';
+  /** M6: repeat number of this activity (1 = first time). */
+  cycle?: number;
   dueAt: string | null;
 }
 export interface ClassProgress {

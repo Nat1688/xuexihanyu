@@ -1,7 +1,4 @@
-import {
-  readLessonCompletions,
-  completionKey,
-} from '../content/infrastructure/lesson-completion.reader';
+import { readAssignmentCompletions } from '../study/infrastructure/assignment-completion.reader';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../foundation/prisma.service';
@@ -214,9 +211,15 @@ export class ClassroomRepository {
       include: { class: true, lesson: true },
       orderBy: [{ createdAt: 'desc' }, { publicId: 'asc' }],
     });
-    const states = await readLessonCompletions(
+    // M6: completion per assignment (LESSON keeps the CP-06 rule).
+    const states = await readAssignmentCompletions(
       this.db,
-      rows.map((row) => ({ studentId: actor.publicId, lessonId: row.lesson.publicId })),
+      rows.map((row) => ({
+        assignmentPublicId: row.publicId,
+        activityKind: row.activityKind,
+        studentPublicId: actor.publicId,
+        lessonPublicId: row.lesson.publicId,
+      })),
     );
     return rows.map((row) => ({
       assignmentId: row.publicId,
@@ -224,8 +227,10 @@ export class ClassroomRepository {
       classTitle: row.class.title,
       lessonId: row.lesson.publicId,
       lessonTitle: row.lesson.title,
+      activity: row.activityKind,
+      cycle: row.cycle,
       dueAt: row.dueAt?.toISOString() ?? null,
-      completion: states.get(completionKey(actor.publicId, row.lesson.publicId)),
+      completion: states.get(row.publicId),
     }));
   }
 }

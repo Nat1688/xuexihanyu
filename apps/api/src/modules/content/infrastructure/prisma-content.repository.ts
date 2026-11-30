@@ -189,7 +189,52 @@ export class PrismaContentRepository implements ContentRepository {
           data: { lessonId: lesson.id, learningItemId: row.id, position },
         });
       }
+      // M3: dictionary provenance for newly materialized items, same transaction.
+      for (const source of input.sources ?? []) {
+        const item = await tx.learningItem.findUniqueOrThrow({
+          where: { publicId: source.itemPublicId },
+          select: { id: true },
+        });
+        const entry = await tx.dictionaryEntry.findUniqueOrThrow({
+          where: { publicId: source.entryPublicId },
+          select: { id: true },
+        });
+        const sense = await tx.dictionarySense.findUniqueOrThrow({
+          where: { publicId: source.sensePublicId },
+          select: { id: true },
+        });
+        await tx.learningItemSource.createMany({
+          data: [
+            {
+              learningItemId: item.id,
+              dictionaryEntryId: entry.id,
+              entryRevision: source.entryRevision,
+              dictionarySenseId: sense.id,
+              createdById: source.createdById,
+            },
+          ],
+          skipDuplicates: true,
+        });
+      }
     });
+  }
+
+  async findMaterializedItem(
+    sensePublicId: string,
+    entryRevision: number,
+    authorId: string,
+  ): Promise<StoredItem | null> {
+    const row = await this.prisma.learningItemSource.findFirst({
+      where: {
+        dictionarySense: { publicId: sensePublicId },
+        entryRevision,
+        createdById: authorId,
+        learningItem: { authorId },
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { learningItem: { select: ITEM_SELECT } },
+    });
+    return row ? toItem(row.learningItem) : null;
   }
 
   // --- courses -----------------------------------------------------------

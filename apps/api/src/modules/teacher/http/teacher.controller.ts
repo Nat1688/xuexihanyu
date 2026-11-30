@@ -9,6 +9,7 @@
  *   GET  /teacher/classes/:classId/roster                  roster
  *   POST /teacher/classes/:classId/roster                  enroll an ACTIVE account
  *   POST /teacher/classes/:classId/assignments             assign a PUBLISHED lesson
+ *   POST /teacher/classes/:classId/assignments/bulk        M6: assign to the class
  *   GET  /teacher/classes/:classId/students/:studentId/assignments
  *   GET  /teacher/classes/:classId/students/:studentId/progress?days=
  *   GET  /teacher/classes/:classId/students/:studentId     detail (progress+evidence)
@@ -26,6 +27,7 @@ import {
   Body,
   Controller,
   Get,
+  Header,
   HttpCode,
   Param,
   Post,
@@ -94,6 +96,8 @@ function projectRoster(entry: RosterEntryView): Record<string, unknown> {
 function projectAssignment(view: AssignmentView): Record<string, unknown> {
   return {
     assignmentId: view.id,
+    activity: view.activity,
+    cycle: view.cycle,
     completion: view.completion,
     studentId: view.studentId,
     lessonId: view.lessonId,
@@ -237,11 +241,75 @@ export class TeacherController {
   async assign(
     @Req() req: AuthenticatedRequest,
     @Param('classId') classId: string,
-    @Body() body: { studentId?: unknown; lessonId?: unknown; dueAt?: unknown } | undefined,
+    @Body()
+    body:
+      | {
+          studentId?: unknown;
+          lessonId?: unknown;
+          dueAt?: unknown;
+          activity?: unknown;
+          repeat?: unknown;
+          testConfig?: unknown;
+          focusItemIds?: unknown;
+        }
+      | undefined,
   ): Promise<Record<string, unknown>> {
     assertCsrf(req);
     const view = await this.teacher.createAssignment(actorOf(req), classId, body ?? {}, new Date());
     return projectAssignment(view);
+  }
+
+  /** M6: assign one lesson + activity to the whole class (or an enrolled subset). */
+  @Post('classes/:classId/assignments/bulk')
+  @HttpCode(201)
+  async bulkAssign(
+    @Req() req: AuthenticatedRequest,
+    @Param('classId') classId: string,
+    @Body()
+    body:
+      | {
+          lessonId?: unknown;
+          dueAt?: unknown;
+          activity?: unknown;
+          repeat?: unknown;
+          testConfig?: unknown;
+          focusItemIds?: unknown;
+          studentIds?: unknown;
+        }
+      | undefined,
+  ): Promise<Record<string, unknown>> {
+    assertCsrf(req);
+    const view = await this.teacher.bulkAssign(actorOf(req), classId, body ?? {}, new Date());
+    return { created: view.created.map(projectAssignment), skipped: view.skipped };
+  }
+
+  /** M8: class × item report for one lesson (owned class, roster only). */
+  @Get('classes/:classId/lessons/:lessonId/report')
+  @Header('Cache-Control', 'no-store')
+  async lessonReport(
+    @Req() req: AuthenticatedRequest,
+    @Param('classId') classId: string,
+    @Param('lessonId') lessonId: string,
+  ): Promise<Record<string, unknown>> {
+    const view = await this.teacher.lessonReport(actorOf(req), classId, lessonId, new Date());
+    return {
+      classId: view.classId,
+      lesson: view.lesson,
+      rosterSize: view.rosterSize,
+      truncated: view.truncated,
+      generatedAt: view.generatedAt.toISOString(),
+      students: view.students.map((s) => ({
+        ...s,
+        test: {
+          ...s.test,
+          latest: s.test.latest
+            ? { ...s.test.latest, finalizedAt: s.test.latest.finalizedAt.toISOString() }
+            : null,
+        },
+      })),
+      items: view.items,
+      matrix: view.matrix,
+    };
   }
 
   @Get('classes/:classId/students/:studentId/assignments')

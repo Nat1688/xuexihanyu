@@ -1,5 +1,76 @@
 # XueXiHanyu — Current project state
 
+## Study Engine implementation (Quizlet-inspired Study Set / Learn / Test) — local branch `claude/quizlet-study-engine`
+
+Updated 28/11/2026 (Asia/Saigon). Local implementation branch only: **not pushed, not merged, not deployed.**
+
+- **Baseline:** `37a5a4a1a512d6959d59af665614f19852a83faa` (`release/production-baseline-20261127`). M0 (accepted
+  28/11/2026) verified it against production read-only: Web assets byte-identical (112/113, `50x.html` is nginx),
+  running API frozen source content-identical (184/184 files), 12 migrations applied, 0 unlinked submissions.
+- **Deferred:** migration `20261126100000_dictionary_internal_sources` and all DICT-IMPORT work
+  (`codex/dict-import-compatibility` worktree, 94 uncommitted changes) and commit `7572b9e` — preserved, not
+  applied. Any new migration must be ordered after `20261126100000` and verified compatible with it.
+- **Process:** GitHub Spec Kit (`.specify/`, constitution derived from `AGENTS.md`), one `specs/NNN-*` contract per milestone.
+- **Roadmap:** M1 ✅ · M2a ✅ · M2b ✅ · M2c ✅ · M3 ✅ · M4 ✅ · M5 ✅ · M6 ✅ · M7 ✅ · M8 ✅ · M9 ✅ (M10 out of scope). Learn and mastery v2
+  stay disabled in production until staging/operational acceptance; production mastery rebuild not authorized.
+- **M1 (done):** behaviour-preserving `SubmissionPipeline` extraction (`specs/001-m1-submission-pipeline/`).
+  API 840/840 (M0 831 + 9 new), Web 131/131, integration 74/74 (0 skipped) on isolated PostgreSQL 17.11,
+  format/lint/typecheck/build/secret-scan PASS. No migration, API, evidence or mastery change.
+- **M2a (done):** cross-version evidence recovery (`specs/002-m2a-evidence-compat/`): read-only
+  `findByPublicId`; the pipeline adopts an existing deterministic answer event whose evidence core matches
+  (schemaVersion/extra metadata ignored, never rewritten); core mismatch or lookup failure stays a 409.
+  Still writes v1 only (`SUPPORTED_SCHEMA_VERSIONS=[1]`). API 850/850, Web 131/131, integration 77/77 (0 skipped).
+- **M2b (done):** evidence v2 behind `EVIDENCE_SCHEMA_VERSION` (optional; unset = v1, production default)
+  (`specs/003-m2b-evidence-v2/`): versions `[1,2]`, v2-only keys `context/activity/studySessionRef`, v2 answer
+  evidence requires closed-vocabulary `outcome/format/mode/context` derived from the question snapshot.
+  Mastery v1/completion/teacher readers still read `outcome` only. API 870/870, Web 131/131, integration 79/79.
+- **M2c (done):** first new migration `20261128100000_m2c_history_retention` (`specs/004-m2c-history-retention/`):
+  `exercise_sessions` (actor/lesson/item) and `answer_submissions` FKs CASCADE → RESTRICT, non-destructive.
+  Verified compatible with the deferred migration13 in both apply orders (disposable DBs); whichever ships
+  first, the later release must contain both. API 876/876, Web 131/131, integration 83/83 (13 suites).
+- **M3 (done):** Study Set = Lesson; minimal DICT06 (`specs/005-m3-study-set-dict06/`): a teacher adds
+  learner-visible dictionary senses to a lesson as frozen VOCABULARY items (`POST /content/lessons/:id/dictionary-items`,
+  Vietnamese "Thêm từ từ điển" panel) with provenance in the new `learning_item_sources` table (migration 14,
+  RESTRICT, pinned to the entry revision; same sense+revision reuses the item). API 883/883, Web 133/133,
+  integration 85/85 (14 suites).
+- **M4 (done):** StudySession + Learn orchestration (`specs/006-m4-study-session-learn/`): migration 15
+  (`study_sessions`, `exercise_sessions.study_session_id/position`), pure Learn policy (MCQ → typing ladder,
+  re-queue, done = 2 correct incl. 1 typed, 50 items / 200 questions / 24 h), `/student/study` API behind
+  `LEARN_ENABLED` (unset = disabled), shared SubmissionPipeline with LEARN context, legacy endpoints isolated.
+  API 895/895, Web 133/133, integration 90/90 (15 suites).
+- **M5 (done):** mastery rule v2 + derive performance (`specs/007-m5-mastery-v2-performance/`). Rule v2 is
+  behind `MASTERY_RULE_VERSION` (unset = 1) with the approved constants (+07:00 day, demotion off); 15/15
+  vectors pass; I1 holds (0 differences on 10,000 legacy pairs in shadow). O1/O2/O4 + migration 16 (index).
+  Per-submission derive: 11 queries, constant in N (M0: 3N+7I+5); 30 concurrent learners 30/30 (M0: 15/30
+  failed). Replay now runs under the actor lock. API 948/948, Web 133/133, integration 96/96 (16 suites).
+- **M6 (done):** Study Workspace + activity assignments (`specs/008-m6-study-workspace-assignments/`).
+  Migration 17 (activity_kind/cycle, UNIQUE(class, student, lesson, activity, cycle)); per-assignment
+  completion (LESSON unchanged); teacher LEARN + repeat + bulk class assignment; student Learn from the
+  assignment; Vietnamese Learn screen. Real-browser harness `learn-realstack.cjs` 5/5. Fixed duplicate
+  concurrent starts. API 948/948, Web 137/137, integration 102/102 (17 suites).
+- **M7 (done):** configurable Test (`specs/009-m7-configurable-test/`). Migration 18 (answer policy, drafts,
+  finalize token); per-question grading policy (tone-sensitive pinyin, numeric input, diacritics, explicit
+  traditional, accepted answers); drafts, whole-test submit with one token, recovery, auto-finalize on expiry,
+  derived score; blanks = wrong without evidence; teacher TEST assignments with frozen config; Vietnamese Test
+  UI. Behind `TEST_ENABLED` (+ evidence v2). API 966/966, Web 141/141, integration 108/108, browser 8/8.
+- **M8 (done):** reporting and targeted review (`specs/010-m8-reporting-remediation/`). Class × item lesson
+  report (roster-only, constant queries; Learn / Test score / mastery / accuracy separate; weak-item rule);
+  targeted Learn/Test from weak items via validated `focusItemIds`; student lesson progress. No migration.
+  API 969/969, Web 143/143, integration 112/112 (19 suites), browser 11/11.
+- **M9 (done locally):** regression + upgrade rehearsal + handoff (`specs/011-m9-staging-handoff/`,
+  `docs/Review/QUIZLET-STUDY-ENGINE-HANDOFF.md`). All suites green; browser harnesses identical to the
+  `37a5a4a` baseline (pre-existing failures unchanged), `learn-realstack` 11/11; production-schema upgrade
+  rehearsal PASS (31/31 tables unchanged, legacy completion 6/6, flags-off smoke); `mastery-replay.cjs`
+  switch/rollback verified. **Awaiting PO:** push/PR, staging deploy, shadow on a staging copy, flag
+  enablement.
+- **Browser harness baseline:** of 12 synthetic-API harnesses, 5 pass and 6 fail identically on pristine
+  `37a5a4a` (pre-existing drift vs the current UI); learning-tools is flaky on both. The 3 realstack harnesses
+  were run in M9 and fail identically on pristine `37a5a4a` (pre-existing).
+- **Known baseline risk (measured in M0):** mastery derive costs 3N+7I+5 queries; p50 0.4 s @100 → 9.2 s
+  @10k events; 15/30 concurrent derives exceeded `maxWait`. **Resolved in M5** (11 queries per submission; 30/30).
+
+---
+
 Updated 27/11/2026 (Asia/Saigon) by REL-01 production source reconciliation.
 
 - **Canonical branch:** `release/production-baseline-20261127` on GitHub. It contains the exact source of

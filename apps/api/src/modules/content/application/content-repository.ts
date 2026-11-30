@@ -74,6 +74,21 @@ export interface LessonComposition {
   expectedRevision: string;
   node: StoredNode;
   items: CreateItemInput[];
+  /**
+   * M3: provenance rows to record in the SAME transaction for items
+   * materialized from dictionary senses (ignored for items that already have one).
+   */
+  sources?: readonly ItemSourceInput[];
+}
+
+/** M3: dictionary provenance of one materialized item (public ids + pinned revision). */
+export interface ItemSourceInput {
+  readonly itemPublicId: string;
+  readonly entryPublicId: string;
+  readonly entryRevision: number;
+  readonly sensePublicId: string;
+  /** Internal id of the authoring user (server-derived). */
+  readonly createdById: string;
 }
 
 export interface ContentRepository {
@@ -106,4 +121,13 @@ export interface ContentRepository {
   listItemsByKind(kind: LearningItemKind): Promise<StoredItem[]>;
   listItemsByLesson(lessonPublicId: string): Promise<StoredLessonItem[]>;
   attachItemToLesson(lessonPublicId: string, itemPublicId: string, position: number): Promise<void>;
+  /**
+   * M3: an item this author already materialized from exactly this dictionary
+   * sense at exactly this entry revision (reuse instead of duplicating), or null.
+   */
+  findMaterializedItem(
+    sensePublicId: string,
+    entryRevision: number,
+    authorId: string,
+  ): Promise<StoredItem | null>;
 }

@@ -30,6 +30,11 @@ export class FakeContentRepository implements ContentRepository {
   private readonly nodes: NodeRow[] = [];
   private readonly items: StoredItem[] = [];
   private readonly links: Array<{ lessonPublicId: string; link: StoredLessonItem }> = [];
+  /** M3: recorded dictionary provenance (test inspector). */
+  readonly sources: import('../../src/modules/content/application/content-repository').ItemSourceInput[] =
+    [];
+  /** M3: number of composition writes (atomicity/no-op assertions). */
+  compositionWrites = 0;
 
   async readComposition(publicId: string) {
     const lesson = await this.findLessonByPublicId(publicId);
@@ -50,6 +55,10 @@ export class FakeContentRepository implements ContentRepository {
     input: import('../../src/modules/content/application/content-repository').LessonComposition,
   ): Promise<void> {
     const node = this.nodes.find((row) => row.publicId === input.node.publicId)!;
+    this.compositionWrites += 1;
+    for (const source of input.sources ?? [])
+      if (!this.sources.some((row) => row.itemPublicId === source.itemPublicId))
+        this.sources.push(source);
     Object.assign(node, input.node);
     for (const item of input.items)
       if (!this.items.some((row) => row.publicId === item.publicId)) this.items.push(item);
@@ -64,6 +73,16 @@ export class FakeContentRepository implements ContentRepository {
         link: { learningItemPublicId: item.publicId, position },
       }),
     );
+  }
+
+  async findMaterializedItem(sensePublicId: string, entryRevision: number, authorId: string) {
+    const source = this.sources.find(
+      (row) =>
+        row.sensePublicId === sensePublicId &&
+        row.entryRevision === entryRevision &&
+        row.createdById === authorId,
+    );
+    return source ? await this.findItemByPublicId(source.itemPublicId) : null;
   }
 
   private mk(

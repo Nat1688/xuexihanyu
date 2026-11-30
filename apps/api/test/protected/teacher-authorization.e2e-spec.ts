@@ -148,6 +148,9 @@ class FakeEnrollments implements EnrollmentRepository {
   async exists(classPublicId: string, studentPublicId: string): Promise<boolean> {
     return this.pairs.has(`${classPublicId}:${studentPublicId}`);
   }
+  async countEnrolled(classPublicId: string, studentPublicIds: readonly string[]): Promise<number> {
+    return studentPublicIds.filter((id) => this.pairs.has(`${classPublicId}:${id}`)).length;
+  }
   async enroll(
     classPublicId: string,
     studentPublicId: string,

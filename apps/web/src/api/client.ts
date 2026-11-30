@@ -14,6 +14,7 @@
  *     server-owned and only revealed on the RESULT payload.
  */
 import { getPublicConfig } from '../config/public-config';
+import { clearTestDrafts } from '../study/test-drafts';
 
 /** Stable ADR-005 error body. */
 export interface ApiErrorBody {
@@ -98,7 +99,17 @@ function readCookie(name: string): string | null {
   return null;
 }
 
-export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+export interface RequestOptions {
+  /** Let the request outlive the page (used to flush a Test draft on reload/close). */
+  readonly keepalive?: boolean;
+}
+
+export async function request<T>(
+  method: 'GET' | 'POST',
+  path: string,
+  body?: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method === 'POST') {
@@ -112,6 +123,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
     cache: 'no-store',
     headers,
     body: body === undefined ? undefined : JSON.stringify(body),
+    ...(options.keepalive ? { keepalive: true } : {}),
   });
 
   if (!response.ok) {
@@ -140,7 +152,18 @@ export const studentApi = {
   },
 
   async logout(): Promise<void> {
-    await request<void>('POST', '/auth/logout');
+    try {
+      await request<void>('POST', '/auth/logout');
+    } catch (err) {
+      // Already logged out (session expired): the student is leaving, so clear.
+      // Any other failure keeps the student on the page, still signed in, and an
+      // open Test must keep saving: its drafts are cleared on the way to the login
+      // screen instead (App's toLogin).
+      if (err instanceof ApiError && err.status === 401) clearTestDrafts();
+      throw err;
+    }
+    // Unsaved Test answers must not stay readable for the next person on this computer.
+    clearTestDrafts();
   },
 
   async me(): Promise<Principal | null> {

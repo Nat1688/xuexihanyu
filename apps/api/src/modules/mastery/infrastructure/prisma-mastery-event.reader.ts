@@ -92,40 +92,67 @@ function toStored(row: ResolvedRow): StoredLearningEvent {
 export class PrismaMasteryEventReader implements MasteryEventReader {
   constructor(@Inject(PrismaService) private readonly prisma: MasteryPrismaClient) {}
 
-  private async withRefs(row: EventRow): Promise<ResolvedRow> {
-    const [actor, course, unit, lesson, learningItem] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: row.actorId }, select: { publicId: true } }),
-      row.courseId
-        ? this.prisma.course.findUnique({ where: { id: row.courseId }, select: { publicId: true } })
-        : null,
-      row.unitId
-        ? this.prisma.unit.findUnique({ where: { id: row.unitId }, select: { publicId: true } })
-        : null,
-      row.lessonId
-        ? this.prisma.lesson.findUnique({ where: { id: row.lessonId }, select: { publicId: true } })
-        : null,
-      row.learningItemId
-        ? this.prisma.learningItem.findUnique({
-            where: { id: row.learningItemId },
-            select: { publicId: true },
-          })
-        : null,
-    ]);
+  /**
+   * O1 (M5): resolve every surrogate reference of a batch of rows with ONE
+   * `findMany` per reference kind (unique ids only) instead of up to five
+   * `findUnique` per row. Pure mapping change: same values, same order.
+   */
+  private async resolveRows(
+    rows: readonly EventRow[],
+    knownActor?: { id: string; publicId: string },
+  ): Promise<StoredLearningEvent[]> {
+    if (rows.length === 0) return [];
+    const unique = (pick: (row: EventRow) => string | null): string[] => [
+      ...new Set(rows.map(pick).filter((v): v is string => typeof v === 'string')),
+    ];
+    const toMap = (found: Array<{ id: string; publicId: string }>): Map<string, string> =>
+      new Map(found.map((r) => [r.id, r.publicId]));
+    const select = { id: true, publicId: true } as const;
 
-    return {
-      ...row,
-      actorPublicId: actor?.publicId ?? '',
-      coursePublicId: course?.publicId ?? null,
-      unitPublicId: unit?.publicId ?? null,
-      lessonPublicId: lesson?.publicId ?? null,
-      learningItemPublicId: learningItem?.publicId ?? null,
-    };
+    const actorIds = unique((r) => r.actorId).filter((id) => id !== knownActor?.id);
+    const courseIds = unique((r) => r.courseId);
+    const unitIds = unique((r) => r.unitId);
+    const lessonIds = unique((r) => r.lessonId);
+    const itemIds = unique((r) => r.learningItemId);
+
+    const [actors, courses, units, lessons, items] = await Promise.all([
+      actorIds.length ? this.prisma.user.findMany({ where: { id: { in: actorIds } }, select }) : [],
+      courseIds.length
+        ? this.prisma.course.findMany({ where: { id: { in: courseIds } }, select })
+        : [],
+      unitIds.length ? this.prisma.unit.findMany({ where: { id: { in: unitIds } }, select }) : [],
+      lessonIds.length
+        ? this.prisma.lesson.findMany({ where: { id: { in: lessonIds } }, select })
+        : [],
+      itemIds.length
+        ? this.prisma.learningItem.findMany({ where: { id: { in: itemIds } }, select })
+        : [],
+    ]);
+    const actorMap = toMap(actors);
+    if (knownActor) actorMap.set(knownActor.id, knownActor.publicId);
+    const courseMap = toMap(courses);
+    const unitMap = toMap(units);
+    const lessonMap = toMap(lessons);
+    const itemMap = toMap(items);
+    const ref = (map: Map<string, string>, id: string | null): string | null =>
+      id ? (map.get(id) ?? null) : null;
+
+    return rows.map((row) =>
+      toStored({
+        ...row,
+        actorPublicId: actorMap.get(row.actorId) ?? '',
+        coursePublicId: ref(courseMap, row.courseId),
+        unitPublicId: ref(unitMap, row.unitId),
+        lessonPublicId: ref(lessonMap, row.lessonId),
+        learningItemPublicId: ref(itemMap, row.learningItemId),
+      }),
+    );
   }
 
   async listByActor(actorPublicId: string): Promise<StoredLearningEvent[]> {
     const actor = await this.prisma.user.findUnique({
       where: { publicId: actorPublicId },
-      select: { id: true },
+      select: { id: true, publicId: true },
     });
     if (!actor) return [];
 
@@ -134,8 +161,37 @@ export class PrismaMasteryEventReader implements MasteryEventReader {
       select: EVENT_SELECT,
       orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
     });
+    return this.resolveRows(rows, actor);
+  }
 
-    return Promise.all(rows.map(async (row) => toStored(await this.withRefs(row))));
+  /**
+   * O2 (M5): the complete ordered history of the given items for one actor,
+   * served by the `(actor_id, learning_item_id, occurred_at, id)` index.
+   */
+  async listByActorItems(
+    actorPublicId: string,
+    learningItemPublicIds: readonly string[],
+  ): Promise<StoredLearningEvent[]> {
+    const wanted = [...new Set(learningItemPublicIds)];
+    if (wanted.length === 0) return [];
+    const [actor, items] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { publicId: actorPublicId },
+        select: { id: true, publicId: true },
+      }),
+      this.prisma.learningItem.findMany({
+        where: { publicId: { in: wanted } },
+        select: { id: true },
+      }),
+    ]);
+    if (!actor || items.length === 0) return [];
+
+    const rows = await this.prisma.learningEvent.findMany({
+      where: { actorId: actor.id, learningItemId: { in: items.map((i) => i.id) } },
+      select: EVENT_SELECT,
+      orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
+    });
+    return this.resolveRows(rows, actor);
   }
 
   async listAll(): Promise<StoredLearningEvent[]> {
@@ -143,7 +199,6 @@ export class PrismaMasteryEventReader implements MasteryEventReader {
       select: EVENT_SELECT,
       orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }],
     });
-
-    return Promise.all(rows.map(async (row) => toStored(await this.withRefs(row))));
+    return this.resolveRows(rows);
   }
 }

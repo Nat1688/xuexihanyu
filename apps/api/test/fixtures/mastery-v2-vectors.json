@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "status": "PROPOSED — not an approved rule",
+  "notation": "schemaVersion 1 = LEGACY evidence (only outcome); schemaVersion 2 carries format/mode/context/studySessionRef. All times UTC.",
+  "defaults": { "demotionEnabled": false, "dayOffsetMinutes": 0 },
+  "vectors": [
+    { "id": "V1", "title": "Pure legacy, 4 correct same day", "events": [
+      {"id":"a1","at":"2026-01-05T01:00:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"a2","at":"2026-01-05T01:01:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"a3","at":"2026-01-05T01:02:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"a4","at":"2026-01-05T01:03:00Z","schemaVersion":1,"outcome":"correct"}],
+      "expect": {"v1":"MASTERED","v2":"MASTERED"}, "why": "I1 legacy equivalence" },
+    { "id": "V2", "title": "Pure legacy with a lapse", "events": [
+      {"id":"b1","at":"2026-01-05T01:00:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"b2","at":"2026-01-05T01:01:00Z","schemaVersion":1,"outcome":"incorrect"},
+      {"id":"b3","at":"2026-01-05T01:02:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"b4","at":"2026-01-05T01:03:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"b5","at":"2026-01-05T01:04:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"b6","at":"2026-01-05T01:05:00Z","schemaVersion":1,"outcome":"correct"}],
+      "expect": {"v1":"MASTERED","v2":"MASTERED"}, "why": "I1 legacy equivalence" },
+    { "id": "V3", "title": "Four MCQ correct, separate Today events", "events": [
+      {"id":"c1","at":"2026-01-05T01:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","mode":"ZH_TO_VI","context":"PRACTICE"},
+      {"id":"c2","at":"2026-01-05T02:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","mode":"ZH_TO_VI","context":"PRACTICE"},
+      {"id":"c3","at":"2026-01-05T03:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","mode":"ZH_TO_VI","context":"PRACTICE"},
+      {"id":"c4","at":"2026-01-05T04:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","mode":"ZH_TO_VI","context":"PRACTICE"}],
+      "expect": {"v1":"MASTERED","v2":"FAMILIAR"}, "why": "no RECALL credit" },
+    { "id": "V4", "title": "One Learn session, 6 correct answers", "events": [
+      {"id":"d1","at":"2026-01-05T01:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","context":"PRACTICE","studySessionRef":"S1"},
+      {"id":"d2","at":"2026-01-05T01:01:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","context":"PRACTICE","studySessionRef":"S1"},
+      {"id":"d3","at":"2026-01-05T01:02:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE","studySessionRef":"S1"},
+      {"id":"d4","at":"2026-01-05T01:03:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE","studySessionRef":"S1"},
+      {"id":"d5","at":"2026-01-05T01:04:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE","studySessionRef":"S1"},
+      {"id":"d6","at":"2026-01-05T01:05:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE","studySessionRef":"S1"}],
+      "expect": {"v1":"MASTERED","v2":"LEARNING"}, "why": "one credit per item per session" },
+    { "id": "V5", "title": "Typing recall across two UTC days", "events": [
+      {"id":"e1","at":"2026-01-05T08:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"e2","at":"2026-01-05T09:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"e3","at":"2026-01-06T08:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"e4","at":"2026-01-06T09:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"}],
+      "expect": {"v1":"MASTERED","v2":"MASTERED"}, "why": "recall on 2 days" },
+    { "id": "V6", "title": "Typing recall, all on one day", "events": [
+      {"id":"f1","at":"2026-01-05T08:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"f2","at":"2026-01-05T09:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"f3","at":"2026-01-05T10:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"f4","at":"2026-01-05T11:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"}],
+      "expect": {"v1":"MASTERED","v2":"FAMILIAR"}, "why": "spacing not met" },
+    { "id": "V7", "title": "V5 then one incorrect Test answer", "base": "V5", "events": [
+      {"id":"g1","at":"2026-01-07T10:00:00Z","schemaVersion":2,"outcome":"incorrect","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T1"}],
+      "expect": {"v1":"MASTERED","v2":"MASTERED","lapsed":true,"dueAt":"2026-01-08T10:00:00.000Z"}, "why": "I4: one Test error never demotes" },
+    { "id": "V8", "title": "Two incorrect Tests 2h apart, demotion ENABLED", "base": "V5", "config": {"demotionEnabled": true}, "events": [
+      {"id":"h1","at":"2026-01-07T10:00:00Z","schemaVersion":2,"outcome":"incorrect","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T1"},
+      {"id":"h2","at":"2026-01-07T12:00:00Z","schemaVersion":2,"outcome":"incorrect","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T2"}],
+      "expect": {"v1":"MASTERED","v2":"MASTERED"}, "why": "gap < 20h" },
+    { "id": "V9", "title": "Two incorrect Tests 24h apart, demotion ENABLED", "base": "V5", "config": {"demotionEnabled": true}, "events": [
+      {"id":"i1","at":"2026-01-07T10:00:00Z","schemaVersion":2,"outcome":"incorrect","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T1"},
+      {"id":"i2","at":"2026-01-08T10:00:00Z","schemaVersion":2,"outcome":"incorrect","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T2"}],
+      "expect": {"v1":"MASTERED","v2":"FAMILIAR"}, "why": "optional demotion rule satisfied" },
+    { "id": "V10", "title": "Legacy then v2 recall on later days", "events": [
+      {"id":"j1","at":"2026-01-05T08:00:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"j2","at":"2026-01-05T09:00:00Z","schemaVersion":1,"outcome":"correct"},
+      {"id":"j3","at":"2026-01-06T08:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"j4","at":"2026-01-07T08:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"}],
+      "expect": {"v1":"MASTERED","v2":"MASTERED"}, "why": "LEGACY counts as recall" },
+    { "id": "V11", "title": "V5 delivered out of order (late-arriving evidence)", "arrivalOrder": ["e4","e1","e3","e2"], "sameAs": "V5",
+      "expect": {"v1":"MASTERED","v2":"MASTERED"}, "why": "I3: fold order is (occurredAt,id), not arrival" },
+    { "id": "V12", "title": "Two MCQ correct", "events": [
+      {"id":"k1","at":"2026-01-05T01:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","context":"PRACTICE"},
+      {"id":"k2","at":"2026-01-05T02:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","context":"PRACTICE"}],
+      "expect": {"v1":"FAMILIAR","v2":"FAMILIAR"}, "why": "LEARNING->FAMILIAR needs no recall" },
+    { "id": "V13", "title": "V9 with demotion DISABLED (proposed default)", "base": "V5", "config": {"demotionEnabled": false}, "events": [
+      {"id":"l1","at":"2026-01-07T10:00:00Z","schemaVersion":2,"outcome":"incorrect","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T1"},
+      {"id":"l2","at":"2026-01-08T10:00:00Z","schemaVersion":2,"outcome":"incorrect","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T2"}],
+      "expect": {"v1":"MASTERED","v2":"MASTERED"}, "why": "default never demotes" },
+    { "id": "V14", "title": "Day-boundary policy: UTC vs Asia/Ho_Chi_Minh", "events": [
+      {"id":"m1","at":"2026-01-05T16:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"m2","at":"2026-01-05T16:30:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"m3","at":"2026-01-05T17:30:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"},
+      {"id":"m4","at":"2026-01-05T18:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"PRACTICE"}],
+      "expect": {"v1":"MASTERED","v2":"FAMILIAR","v2_vn":"MASTERED"}, "why": "17:00Z = 00:00 +07:00; policy changes outcome" },
+    { "id": "V15", "title": "Test retake within 20h does not add a day", "events": [
+      {"id":"n1","at":"2026-01-05T01:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","context":"PRACTICE"},
+      {"id":"n2","at":"2026-01-05T02:00:00Z","schemaVersion":2,"outcome":"correct","format":"MULTIPLE_CHOICE","context":"PRACTICE"},
+      {"id":"n3","at":"2026-01-06T23:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T1"},
+      {"id":"n4","at":"2026-01-07T01:00:00Z","schemaVersion":2,"outcome":"correct","format":"TYPING","context":"ASSESSMENT","studySessionRef":"T2"}],
+      "expect": {"v1":"MASTERED","v2":"FAMILIAR"}, "why": "T2 within 20h of T1 -> its day is not counted" }
+  ]
+}

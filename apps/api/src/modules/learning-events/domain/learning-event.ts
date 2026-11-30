@@ -16,6 +16,7 @@
  */
 import { type LearningEventType, validateEventType } from './learning-event-type';
 import { validateSchemaVersion, CURRENT_SCHEMA_VERSION } from './schema-version';
+import { assertMetadataForVersion } from './evidence-version-policy';
 import { type EventMetadata, validateEventMetadata } from './event-metadata';
 import { validateOccurredAt } from './event-ordering';
 import { LearningEventValidationError } from './learning-event-errors';
@@ -132,6 +133,8 @@ export function makeLearningEvent(input: AppendLearningEventInput): NewLearningE
 
   const occurredAt = validateOccurredAt(input.occurredAt);
   const metadata = validateEventMetadata(input.metadata);
+  // M2b: per-version metadata contract (v1 unchanged; v2 answer evidence complete).
+  assertMetadataForVersion(schemaVersion, type, metadata);
 
   const refs: LearningEventRefs = Object.freeze({
     coursePublicId: validateOptionalPublicId('coursePublicId', input.coursePublicId),

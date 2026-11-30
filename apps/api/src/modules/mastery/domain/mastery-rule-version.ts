@@ -19,11 +19,15 @@
  */
 import { MasteryRuleVersionError } from './mastery-errors';
 
-/** The rule version new/derived projections are written at. */
+/**
+ * The DEFAULT rule version new/derived projections are written at. M5: rule v2
+ * exists but is selected only by explicit configuration (`MASTERY_RULE_VERSION`);
+ * the default stays 1 so production behavior is unchanged until approved.
+ */
 export const CURRENT_RULE_VERSION = 1;
 
 /** The rule versions this boundary can derive and read (append-only history). */
-export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1];
+export const SUPPORTED_RULE_VERSIONS: readonly number[] = [1, 2];
 
 /** Type guard: is `value` a supported mastery rule version? */
 export function isSupportedRuleVersion(value: unknown): value is number {

@@ -7,6 +7,11 @@ import { ContentService } from './application/content-service';
 import { CONTENT_PUBLIC_ID_GENERATOR, CONTENT_REPOSITORY } from './application/tokens';
 import { PrismaContentRepository } from './infrastructure/prisma-content.repository';
 import { ContentController } from './http/content.controller';
+import { DictionaryModule } from '../dictionary/dictionary.module';
+import {
+  DICTIONARY_SENSE_SOURCE,
+  type DictionarySenseSource,
+} from './application/dictionary-sense-source';
 
 /**
  * Content boundary (CP-01).
@@ -36,7 +41,7 @@ import { ContentController } from './http/content.controller';
  * enrollment or student progress.
  */
 @Module({
-  imports: [IdentityModule, AdmissionsModule],
+  imports: [IdentityModule, AdmissionsModule, DictionaryModule],
   controllers: [ContentController],
   providers: [
     { provide: CONTENT_REPOSITORY, useClass: PrismaContentRepository },
@@ -44,9 +49,12 @@ import { ContentController } from './http/content.controller';
     { provide: CONTENT_PUBLIC_ID_GENERATOR, useFactory: () => () => randomUUID() },
     {
       provide: ContentService,
-      useFactory: (repository: PrismaContentRepository, newPublicId: () => string) =>
-        new ContentService({ repository, newPublicId }),
-      inject: [CONTENT_REPOSITORY, CONTENT_PUBLIC_ID_GENERATOR],
+      useFactory: (
+        repository: PrismaContentRepository,
+        newPublicId: () => string,
+        dictionary: DictionarySenseSource,
+      ) => new ContentService({ repository, newPublicId, dictionary }),
+      inject: [CONTENT_REPOSITORY, CONTENT_PUBLIC_ID_GENERATOR, DICTIONARY_SENSE_SOURCE],
     },
   ],
   exports: [ContentService],

@@ -212,5 +212,7 @@ function makePortProbe(): LearningEventRepository {
       throw new Error('unused');
     },
     listByActor: async () => [],
+    // M2a: read-only lookup used by cross-version recovery (not a mutation path).
+    findByPublicId: async () => null,
   };
 }

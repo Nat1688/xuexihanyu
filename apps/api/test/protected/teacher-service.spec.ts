@@ -119,6 +119,9 @@ class FakeEnrollmentRepository implements EnrollmentRepository {
   async exists(classPublicId: string, studentPublicId: string): Promise<boolean> {
     return this.pairs.has(`${classPublicId}:${studentPublicId}`);
   }
+  async countEnrolled(classPublicId: string, studentPublicIds: readonly string[]): Promise<number> {
+    return studentPublicIds.filter((id) => this.pairs.has(`${classPublicId}:${id}`)).length;
+  }
   async enroll(
     classPublicId: string,
     studentPublicId: string,
@@ -544,6 +547,79 @@ describe('assignments', () => {
       ),
       TEACHER_ERROR_CODES.INVALID_INPUT,
     );
+  });
+});
+
+describe('bulk assignment roster bound (review fix)', () => {
+  function bigClass(f: Fixture, extra: number): string[] {
+    const ids: string[] = [];
+    for (let n = 0; n < extra; n++) {
+      const sid = id(1000 + n);
+      f.enrollments.students.set(sid, { publicId: sid, login: `s${n}`, state: 'ACTIVE' });
+      f.enrollments.pairs.add(`${CLASS_A}:${sid}`);
+      ids.push(sid);
+    }
+    return ids;
+  }
+
+  it('refuses a whole-class assignment beyond 200 students instead of silently dropping some', async () => {
+    const f = fixture();
+    bigClass(f, 200); // + STUDENT = 201 enrolled
+    await expectCode(
+      f.service.bulkAssign(teacher(), CLASS_A, { lessonId: LESSON_PUBLISHED }, NOW),
+      TEACHER_ERROR_CODES.INVALID_INPUT,
+    );
+    expect(f.assignments.rows).toHaveLength(0);
+  });
+
+  it('accepts an explicit student enrolled after the first 200', async () => {
+    const f = fixture();
+    const ids = bigClass(f, 200);
+    const last = ids[ids.length - 1];
+    const view = await f.service.bulkAssign(
+      teacher(),
+      CLASS_A,
+      { lessonId: LESSON_PUBLISHED, studentIds: [last] },
+      NOW,
+    );
+    expect(view.created.map((c) => c.studentId)).toEqual([last]);
+    await expect(
+      f.service.bulkAssign(
+        teacher(),
+        CLASS_A,
+        { lessonId: LESSON_PUBLISHED, studentIds: [OTHER_STUDENT] },
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(TeacherNotFoundError);
+    // One outsider among enrolled (and repeated) ids refuses the whole request.
+    await expect(
+      f.service.bulkAssign(
+        teacher(),
+        CLASS_A,
+        { lessonId: LESSON_PUBLISHED, studentIds: [ids[0], ids[0], OTHER_STUDENT] },
+        NOW,
+      ),
+    ).rejects.toBeInstanceOf(TeacherNotFoundError);
+    expect(f.assignments.rows).toHaveLength(1);
+  });
+
+  it('focus items inside testConfig go through the lesson check (never stored unvalidated)', async () => {
+    const f = fixture();
+    await expectCode(
+      f.service.createAssignment(
+        teacher(),
+        CLASS_A,
+        {
+          studentId: STUDENT,
+          lessonId: LESSON_PUBLISHED,
+          activity: 'TEST',
+          testConfig: { focusItemIds: [id(777)] },
+        },
+        NOW,
+      ),
+      TEACHER_ERROR_CODES.INVALID_INPUT,
+    );
+    expect(f.assignments.rows).toHaveLength(0);
   });
 });
 

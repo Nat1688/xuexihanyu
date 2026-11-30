@@ -27,6 +27,9 @@ import { AdmissionsModule } from '../admissions/admissions.module';
  */
 import { Module } from '@nestjs/common';
 
+import { SERVER_CONFIG } from '../../config/config.module';
+import { type ServerConfig } from '../../config/config.schema';
+
 import { ExerciseModule } from '../exercise/exercise.module';
 import { PrismaModule } from '../foundation/prisma.module';
 import { IdentityModule } from '../identity/identity.module';
@@ -77,6 +80,7 @@ import {
         ExerciseService,
         LearningEventService,
         MasteryService,
+        { token: SERVER_CONFIG, optional: true },
       ],
       useFactory: (
         content: StudentContentReader,
@@ -85,9 +89,25 @@ import {
         exercises: ExerciseService,
         events: LearningEventService,
         mastery: MasteryService,
-      ) => new StudentService({ content, progress, sessions, exercises, events, mastery }),
+        config?: Readonly<ServerConfig>,
+      ) =>
+        new StudentService({
+          content,
+          progress,
+          sessions,
+          exercises,
+          events,
+          mastery,
+          evidenceSchemaVersion: evidenceSchemaVersionFrom(config),
+        }),
     },
   ],
-  exports: [StudentService],
+  // M4: the study module reuses the content reader and question/submission repository.
+  exports: [StudentService, STUDENT_CONTENT_READER, STUDENT_SESSION_REPOSITORY],
 })
 export class StudentModule {}
+
+/** M2b: v2 evidence is written ONLY when explicitly configured; default stays v1. */
+export function evidenceSchemaVersionFrom(config?: Readonly<ServerConfig> | null): 1 | 2 {
+  return config?.EVIDENCE_SCHEMA_VERSION === '2' ? 2 : 1;
+}

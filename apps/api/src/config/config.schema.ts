@@ -107,6 +107,15 @@ export const serverConfigSchema = z
       .positive('SESSION_TTL_MINUTES must be > 0'),
     CSRF_SECRET: requiredNonEmpty('CSRF_SECRET'),
     LC03B_PREVIEW_ENABLED: z.enum(['true', 'false']).optional(),
+    // M2b: learning-evidence payload version to WRITE. Optional; absent = '1'
+    // (CP-05 payload). '2' adds deterministic format/mode/context metadata.
+    EVIDENCE_SCHEMA_VERSION: z.enum(['1', '2']).optional(),
+    // M4: Learn study sessions. Optional; absent = disabled (production default).
+    LEARN_ENABLED: z.enum(['true', 'false']).optional(),
+    // M5: mastery rule version to DERIVE at. Optional; absent = '1' (CP-04 rule).
+    MASTERY_RULE_VERSION: z.enum(['1', '2']).optional(),
+    // M7: configurable Test. Optional; absent = disabled (production default).
+    TEST_ENABLED: z.enum(['true', 'false']).optional(),
   })
   .strict();
 

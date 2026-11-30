@@ -77,11 +77,15 @@ export interface EnrolledClassView {
   enrolledAt: string;
 }
 export interface ClassAssignmentView {
-  completion?: { total: number; correct: number; completed: boolean };
+  completion?: { total: number; correct: number; completed: boolean; expired?: boolean };
   assignmentId: string;
   classId: string;
   classTitle: string;
   lessonId: string;
   lessonTitle: string;
+  /** M6: LESSON (CP-06), LEARN or TEST. */
+  activity?: 'LESSON' | 'LEARN' | 'TEST';
+  /** M6: repeat number (1 for the first assignment of this activity). */
+  cycle?: number;
   dueAt: string | null;
 }

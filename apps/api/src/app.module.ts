@@ -16,6 +16,7 @@ import { LearningEventsModule } from './modules/learning-events/learning-events.
 import { MasteryModule } from './modules/mastery/mastery.module';
 import { ReportingModule } from './modules/reporting/reporting.module';
 import { StudentModule } from './modules/student/student.module';
+import { StudyModule } from './modules/study/study.module';
 import { TeacherModule } from './modules/teacher/teacher.module';
 import { PreviewModule } from './modules/lesson-preview/preview.module';
 import { ClassroomsModule } from './modules/classrooms/classrooms.module';
@@ -51,6 +52,7 @@ import { ClassroomsModule } from './modules/classrooms/classrooms.module';
     LearningEventsModule,
     MasteryModule,
     StudentModule,
+    StudyModule,
     TeacherModule,
     ClassroomsModule,
     PreviewModule,

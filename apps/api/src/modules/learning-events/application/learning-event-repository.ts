@@ -25,4 +25,11 @@ export interface LearningEventRepository {
    * NOT a progress/rollup projection.
    */
   listByActor(actorPublicId: string, limit: number): Promise<StoredLearningEvent[]>;
+
+  /**
+   * M2a: read ONE stored event by its public id (read-only), or `null`. Used to
+   * recognise an already-appended deterministic event written by another
+   * application version (cross-version recovery). Never mutates evidence.
+   */
+  findByPublicId(publicId: string): Promise<StoredLearningEvent | null>;
 }

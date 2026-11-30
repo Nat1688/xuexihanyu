@@ -51,6 +51,8 @@ const APPROVED_MODELS = new Set([
   'DictionaryEntryRevision', // DICT02 approved additive foundation.
   'DictionaryEntryReport', // DICT02 approved additive foundation.
   'DictionaryAuditEvent', // DICT02 approved additive foundation.
+  'LearningItemSource', // M3 approved minimal DICT06 provenance.
+  'StudySession', // M4 approved study-session orchestration.
 
   'User',
   'PasswordCredential',
@@ -110,6 +112,8 @@ const APPROVED_TABLES = new Set([
   'lesson_assignments',
   'teacher_notes',
   'course_applications', // ENROLL-01 approved additive table.
+  'learning_item_sources', // M3 approved minimal DICT06 provenance table.
+  'study_sessions', // M4 approved study-session orchestration table.
 ]);
 
 // Test files that intentionally contain SYNTHETIC fixtures for the config
@@ -138,6 +142,10 @@ const ALLOWLIST_TEST_FILES = new Set([
   'apps/api/test/db/bootstrap-admin.int-spec.ts',
   'apps/api/test/protected/student-service.spec.ts',
   'apps/api/test/protected/student-loop.e2e-spec.ts',
+  // M1 SubmissionPipeline — synthetic, inert submission-token fixture only.
+  'apps/api/test/protected/submission-pipeline.spec.ts',
+  // M2b evidence v2 — synthetic, inert submission-token fixture only.
+  'apps/api/test/protected/evidence-v2.spec.ts',
   // CP-06 teacher MVP — synthetic, inert fixtures only.
   'apps/api/test/protected/teacher-policy.spec.ts',
   'apps/api/test/protected/teacher-service.spec.ts',

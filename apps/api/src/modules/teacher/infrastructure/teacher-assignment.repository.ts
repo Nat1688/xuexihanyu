@@ -1,13 +1,11 @@
-import {
-  readLessonCompletions,
-  completionKey,
-} from '../../content/infrastructure/lesson-completion.reader';
+import { readAssignmentCompletions } from '../../study/infrastructure/assignment-completion.reader';
 /**
  * CP-06 assignment adapter (`lesson_assignments`).
  *
  * Assignments target one enrolled student in one class for one PUBLISHED
- * lesson; `(class_id, student_id, lesson_id)` is unique. Uniqueness races map
- * to `null` so the service answers a stable "already assigned" error.
+ * lesson. M6: `(class_id, student_id, lesson_id, activity_kind, cycle)` is
+ * unique (LESSON is always cycle 1, so the CP-06 rule is unchanged). Uniqueness
+ * races map to `null` so the service answers a stable "already assigned" error.
  */
 import { Injectable } from '@nestjs/common';
 
@@ -17,11 +15,14 @@ import {
   type AssignmentRecord,
   type AssignmentRepository,
   type AssignableLesson,
+  type AssignmentActivityKind,
   type NewAssignment,
 } from '../application/teacher-ports';
 
 const ASSIGNMENT_SELECT = {
   publicId: true,
+  activityKind: true,
+  cycle: true,
   dueAt: true,
   createdAt: true,
   class: { select: { publicId: true, owner: { select: { publicId: true } } } },
@@ -31,6 +32,8 @@ const ASSIGNMENT_SELECT = {
 
 type AssignmentRow = {
   publicId: string;
+  activityKind: AssignmentActivityKind;
+  cycle: number;
   dueAt: Date | null;
   createdAt: Date;
   class: { publicId: string; owner: { publicId: string } };
@@ -41,6 +44,8 @@ type AssignmentRow = {
 function toRecord(row: AssignmentRow): AssignmentRecord {
   return {
     publicId: row.publicId,
+    activityKind: row.activityKind,
+    cycle: row.cycle,
     classPublicId: row.class.publicId,
     classOwnerPublicId: row.class.owner.publicId,
     studentPublicId: row.student.publicId,
@@ -68,15 +73,35 @@ export class PrismaTeacherAssignmentRepository implements AssignmentRepository {
     classPublicId: string,
     studentPublicId: string,
     lessonPublicId: string,
+    activityKind: AssignmentActivityKind = 'LESSON',
   ): Promise<boolean> {
     const count = await this.prisma.lessonAssignment.count({
       where: {
         class: { publicId: classPublicId },
         student: { publicId: studentPublicId },
         lesson: { publicId: lessonPublicId },
+        activityKind,
       },
     });
     return count > 0;
+  }
+
+  async maxCycle(
+    classPublicId: string,
+    studentPublicId: string,
+    lessonPublicId: string,
+    activityKind: AssignmentActivityKind,
+  ): Promise<number> {
+    const row = await this.prisma.lessonAssignment.aggregate({
+      where: {
+        class: { publicId: classPublicId },
+        student: { publicId: studentPublicId },
+        lesson: { publicId: lessonPublicId },
+        activityKind,
+      },
+      _max: { cycle: true },
+    });
+    return row._max.cycle ?? 0;
   }
 
   async create(input: NewAssignment): Promise<AssignmentRecord | null> {
@@ -104,6 +129,9 @@ export class PrismaTeacherAssignmentRepository implements AssignmentRepository {
           lessonId: lesson.id,
           dueAt: input.dueAt,
           createdAt: input.createdAt,
+          activityKind: input.activityKind ?? 'LESSON',
+          cycle: input.cycle ?? 1,
+          ...(input.activityConfig ? { activityConfig: input.activityConfig as never } : {}),
         },
         select: ASSIGNMENT_SELECT,
       });
@@ -123,13 +151,18 @@ export class PrismaTeacherAssignmentRepository implements AssignmentRepository {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: ASSIGNMENT_SELECT,
     });
-    const states = await readLessonCompletions(
+    const states = await readAssignmentCompletions(
       this.prisma,
-      rows.map((row) => ({ studentId: studentPublicId, lessonId: row.lesson.publicId })),
+      rows.map((row) => ({
+        assignmentPublicId: row.publicId,
+        activityKind: row.activityKind,
+        studentPublicId,
+        lessonPublicId: row.lesson.publicId,
+      })),
     );
     return rows.map((row) => ({
       ...toRecord(row),
-      completion: states.get(completionKey(studentPublicId, row.lesson.publicId)),
+      completion: states.get(row.publicId),
     }));
   }
 }

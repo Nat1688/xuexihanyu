@@ -6,6 +6,7 @@ import { ResourceView } from '../teacher/TeacherViews';
 import { studentError } from '../ui-vi';
 import './curriculum.css';
 import { LessonImport } from './LessonImport';
+import { DictionaryPicker } from './DictionaryPicker';
 const kinds: Record<string, string> = {
   VOCABULARY: 'Từ vựng',
   CHARACTER: 'Chữ Hán',
@@ -293,6 +294,17 @@ export function LessonEditor({
         ) : (
           <>
             <LessonImport document={document} onApply={change} />
+            <DictionaryPicker
+              lessonId={id}
+              document={document}
+              dirty={dirty}
+              onExpired={onExpired}
+              onAdded={(next, message) => {
+                setDocument(next);
+                setDirty(false);
+                setNotice(message);
+              }}
+            />
             <label className="clp-field">
               Tiêu đề bài học
               <input
