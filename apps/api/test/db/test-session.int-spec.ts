@@ -473,6 +473,101 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
   });
 
+  it('re-review L4: a stuck practice Test that cannot be graded is reported and does not block practice', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const failures: Array<[string, string]> = [];
+    const reporting = new TestSessionService({
+      tests: testRepo,
+      studies,
+      content,
+      exercises,
+      answers,
+      pipeline,
+      onStuckTestFailure: (id, name) => failures.push([id, name]),
+    });
+    const view = await reporting.startTest(a.actor, lesson.publicId, NOW);
+    await testRepo.beginFinalize(view.sessionPublicId, a.row.publicId, token());
+    // Grading the stuck Test fails once (e.g. the database hiccups).
+    const spy = jest
+      .spyOn(testRepo, 'listQuestions')
+      .mockRejectedValueOnce(new Error('simulated grading failure'));
+    try {
+      const next = await reporting.startTest(a.actor, lesson.publicId, NOW);
+      expect(next.status).toBe('ACTIVE');
+      expect(next.sessionPublicId).not.toBe(view.sessionPublicId);
+    } finally {
+      spy.mockRestore();
+    }
+    // Only the id and the error class are reported, never the message or answers.
+    expect(failures).toEqual([[view.sessionPublicId, 'Error']]);
+    const stuck = await prisma.studySession.findUniqueOrThrow({
+      where: { publicId: view.sessionPublicId },
+    });
+    expect(stuck.status).toBe('FINALIZING');
+    // The next start finishes it.
+    await reporting.startTest(a.actor, lesson.publicId, NOW);
+    expect(
+      (await prisma.studySession.findUniqueOrThrow({ where: { publicId: view.sessionPublicId } }))
+        .status,
+    ).toBe('FINALIZED');
+    expect(failures).toHaveLength(1);
+  });
+
+  it('re-review L4: practice start finishes only the same student stuck practice Tests of this lesson', async () => {
+    const { teacher, klass, lesson, students } = await fixture();
+    const [a, b] = students;
+    // A second lesson with the same items, in the same course.
+    const lesson2 = await prisma.lesson.create({
+      data: {
+        slug: `l2-${tag()}`,
+        title: 'Bài M7 (2)',
+        unitId: lesson.unitId,
+        position: 1,
+        visibility: 'PUBLISHED',
+      },
+    });
+    for (const link of await prisma.lessonLearningItem.findMany({ where: { lessonId: lesson.id } }))
+      await prisma.lessonLearningItem.create({
+        data: {
+          lessonId: lesson2.id,
+          learningItemId: link.learningItemId,
+          position: link.position,
+        },
+      });
+    const stick = async (view: { sessionPublicId: string }, publicId: string) => {
+      await testRepo.beginFinalize(view.sessionPublicId, publicId, token());
+      return view.sessionPublicId;
+    };
+    // Left FINALIZING: B's practice Test, A's practice Test in another lesson, A's assigned Test.
+    const otherStudent = await stick(
+      await tests.startTest(b.actor, lesson.publicId, NOW),
+      b.row.publicId,
+    );
+    const otherLesson = await stick(
+      await tests.startTest(a.actor, lesson2.publicId, NOW),
+      a.row.publicId,
+    );
+    const asg = await teacherService.createAssignment(
+      teacher,
+      klass.publicId,
+      { studentId: a.row.publicId, lessonId: lesson.publicId, activity: 'TEST' },
+      NOW,
+    );
+    const assigned = await stick(
+      await tests.startTest(a.actor, lesson.publicId, NOW, asg.id),
+      a.row.publicId,
+    );
+    await tests.startTest(a.actor, lesson.publicId, NOW);
+    for (const publicId of [otherStudent, otherLesson, assigned])
+      expect((await prisma.studySession.findUniqueOrThrow({ where: { publicId } })).status).toBe(
+        'FINALIZING',
+      );
+    expect(
+      await prisma.learningEvent.count({ where: { actorId: { in: [a.row.id, b.row.id] } } }),
+    ).toBe(0);
+  });
+
   it('expiry finalizes with the drafts as they are', async () => {
     const { lesson, students } = await fixture();
     const [a] = students;

@@ -10,6 +10,7 @@ import { SERVER_CONFIG } from '../../config/config.module';
 import { type ServerConfig } from '../../config/config.schema';
 import { ExerciseService } from '../exercise/application/exercise-service';
 import { ExerciseModule } from '../exercise/exercise.module';
+import { StructuredLogger } from '../foundation/logging/structured-logger';
 import { PrismaModule } from '../foundation/prisma.module';
 import { IdentityModule } from '../identity/identity.module';
 import { LearningEventService } from '../learning-events/application/learning-event-service';
@@ -30,6 +31,8 @@ import { StudyController } from './http/study.controller';
 import { TestController } from './http/test.controller';
 import { PrismaStudySessionRepository } from './infrastructure/prisma-study-session.repository';
 import { PrismaTestSessionRepository } from './infrastructure/prisma-test-session.repository';
+
+const stuckTestLogger = new StructuredLogger({ context: 'TestSession' });
 
 @Module({
   imports: [
@@ -86,6 +89,11 @@ import { PrismaTestSessionRepository } from './infrastructure/prisma-test-sessio
             mastery,
             evidenceSchemaVersion: evidenceSchemaVersionFrom(config),
           }),
+          onStuckTestFailure: (testPublicId, errorName) =>
+            stuckTestLogger.event('warn', 'test.stuck_practice_finalize_failed', {
+              testPublicId,
+              error: errorName,
+            }),
         }),
     },
     {

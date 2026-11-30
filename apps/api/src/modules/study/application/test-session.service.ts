@@ -115,6 +115,12 @@ export interface TestSessionServiceDeps {
   readonly answers: AnswerSessionRepository;
   readonly pipeline: SubmissionPipeline;
   readonly newPublicId?: () => string;
+  /**
+   * Told when a stuck practice Test could not be finished at the next start (the
+   * new attempt goes ahead). Receives only the Test id and the error's class name,
+   * never answers or other student content.
+   */
+  readonly onStuckTestFailure?: (testPublicId: string, errorName: string) => void;
 }
 
 function reconstruct(question: AnswerSessionRecord): ExerciseInstance {
@@ -298,8 +304,13 @@ export class TestSessionService {
     for (const publicId of stuck) {
       try {
         await this.getTest(actor, publicId, now);
-      } catch {
-        // Left FINALIZING; retried on the next start.
+      } catch (error) {
+        // Left FINALIZING and retried on the next start; reported so a Test that
+        // keeps failing is visible to operators.
+        this.deps.onStuckTestFailure?.(
+          publicId,
+          error instanceof Error ? error.constructor.name : 'UnknownError',
+        );
       }
     }
   }
