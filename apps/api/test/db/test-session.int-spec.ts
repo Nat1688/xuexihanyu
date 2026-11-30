@@ -514,6 +514,34 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     expect(failures).toHaveLength(1);
   });
 
+  it('re-review: a failing report never blocks the new practice attempt', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const throwing = new TestSessionService({
+      tests: testRepo,
+      studies,
+      content,
+      exercises,
+      answers,
+      pipeline,
+      onStuckTestFailure: () => {
+        throw new Error('log sink unavailable');
+      },
+    });
+    const view = await throwing.startTest(a.actor, lesson.publicId, NOW);
+    await testRepo.beginFinalize(view.sessionPublicId, a.row.publicId, token());
+    const spy = jest
+      .spyOn(testRepo, 'listQuestions')
+      .mockRejectedValueOnce(new Error('simulated grading failure'));
+    try {
+      const next = await throwing.startTest(a.actor, lesson.publicId, NOW);
+      expect(next.status).toBe('ACTIVE');
+      expect(next.sessionPublicId).not.toBe(view.sessionPublicId);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('re-review L4: practice start finishes only the same student stuck practice Tests of this lesson', async () => {
     const { teacher, klass, lesson, students } = await fixture();
     const [a, b] = students;
@@ -535,30 +563,39 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
           position: link.position,
         },
       });
-    const stick = async (view: { sessionPublicId: string }, publicId: string) => {
-      await testRepo.beginFinalize(view.sessionPublicId, publicId, token());
+    // Each stuck Test holds a correct answer, so grading it by mistake would write evidence.
+    const stick = async (
+      view: { sessionPublicId: string; questions: ReadonlyArray<{ questionPublicId: string }> },
+      owner: { actor: Actor; row: { publicId: string } },
+    ) => {
+      const q = view.questions[0].questionPublicId;
+      await tests.saveDraft(owner.actor, view.sessionPublicId, q, await keyOf(q), NOW);
+      await testRepo.beginFinalize(view.sessionPublicId, owner.row.publicId, token());
       return view.sessionPublicId;
     };
+    // Reports any stuck Test the start tried and failed to finish: none may be tried.
+    const failures: string[] = [];
+    const watched = new TestSessionService({
+      tests: testRepo,
+      studies,
+      content,
+      exercises,
+      answers,
+      pipeline,
+      onStuckTestFailure: (id) => failures.push(id),
+    });
     // Left FINALIZING: B's practice Test, A's practice Test in another lesson, A's assigned Test.
-    const otherStudent = await stick(
-      await tests.startTest(b.actor, lesson.publicId, NOW),
-      b.row.publicId,
-    );
-    const otherLesson = await stick(
-      await tests.startTest(a.actor, lesson2.publicId, NOW),
-      a.row.publicId,
-    );
+    const otherStudent = await stick(await tests.startTest(b.actor, lesson.publicId, NOW), b);
+    const otherLesson = await stick(await tests.startTest(a.actor, lesson2.publicId, NOW), a);
     const asg = await teacherService.createAssignment(
       teacher,
       klass.publicId,
       { studentId: a.row.publicId, lessonId: lesson.publicId, activity: 'TEST' },
       NOW,
     );
-    const assigned = await stick(
-      await tests.startTest(a.actor, lesson.publicId, NOW, asg.id),
-      a.row.publicId,
-    );
-    await tests.startTest(a.actor, lesson.publicId, NOW);
+    const assigned = await stick(await tests.startTest(a.actor, lesson.publicId, NOW, asg.id), a);
+    await watched.startTest(a.actor, lesson.publicId, NOW);
+    expect(failures).toEqual([]);
     for (const publicId of [otherStudent, otherLesson, assigned])
       expect((await prisma.studySession.findUniqueOrThrow({ where: { publicId } })).status).toBe(
         'FINALIZING',

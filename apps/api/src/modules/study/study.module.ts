@@ -32,8 +32,6 @@ import { TestController } from './http/test.controller';
 import { PrismaStudySessionRepository } from './infrastructure/prisma-study-session.repository';
 import { PrismaTestSessionRepository } from './infrastructure/prisma-test-session.repository';
 
-const stuckTestLogger = new StructuredLogger({ context: 'TestSession' });
-
 @Module({
   imports: [
     PrismaModule,
@@ -66,6 +64,7 @@ const stuckTestLogger = new StructuredLogger({ context: 'TestSession' });
         LearningEventService,
         MasteryService,
         { token: SERVER_CONFIG, optional: true },
+        { token: StructuredLogger, optional: true },
       ],
       useFactory: (
         tests: PrismaTestSessionRepository,
@@ -76,8 +75,11 @@ const stuckTestLogger = new StructuredLogger({ context: 'TestSession' });
         events: LearningEventService,
         mastery: MasteryService,
         config?: Readonly<ServerConfig>,
-      ) =>
-        new TestSessionService({
+        logger?: StructuredLogger,
+      ) => {
+        // The app-wide logger (FoundationLoggingModule); a default one when absent.
+        const testLogger = (logger ?? new StructuredLogger()).child('TestSession');
+        return new TestSessionService({
           tests,
           studies,
           content,
@@ -90,11 +92,12 @@ const stuckTestLogger = new StructuredLogger({ context: 'TestSession' });
             evidenceSchemaVersion: evidenceSchemaVersionFrom(config),
           }),
           onStuckTestFailure: (testPublicId, errorName) =>
-            stuckTestLogger.event('warn', 'test.stuck_practice_finalize_failed', {
+            testLogger.event('warn', 'test.stuck_practice_finalize_failed', {
               testPublicId,
               error: errorName,
             }),
-        }),
+        });
+      },
     },
     {
       provide: StudySessionService,

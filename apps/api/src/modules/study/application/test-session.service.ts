@@ -306,11 +306,15 @@ export class TestSessionService {
         await this.getTest(actor, publicId, now);
       } catch (error) {
         // Left FINALIZING and retried on the next start; reported so a Test that
-        // keeps failing is visible to operators.
-        this.deps.onStuckTestFailure?.(
-          publicId,
-          error instanceof Error ? error.constructor.name : 'UnknownError',
-        );
+        // keeps failing is visible to operators. Reporting never blocks the start.
+        try {
+          this.deps.onStuckTestFailure?.(
+            publicId,
+            error instanceof Error ? error.constructor.name : 'UnknownError',
+          );
+        } catch {
+          // The report itself failed (e.g. the log sink); the new attempt goes ahead.
+        }
       }
     }
   }
