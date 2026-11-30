@@ -172,6 +172,8 @@ export class TestSessionService {
       if (existing) return this.getTest(actor, existing, now);
       // The teacher's configuration wins; the student cannot change an assigned Test.
       rawConfig = assignment.activityConfig ?? undefined;
+    } else {
+      await this.finishStuckPractice(actor, lessonPublicId, now);
     }
     let config: TestConfig;
     try {
@@ -278,6 +280,28 @@ export class TestSessionService {
       now,
     );
     return this.getTest(actor, record.publicId, now);
+  }
+
+  /**
+   * A practice Test whose submit failed part way stays FINALIZING, and starting
+   * practice again creates a new Test, so nothing would reopen it. Before that,
+   * finish its grading with its stored token (idempotent), so the drafts the
+   * student submitted are graded exactly once. A grading failure here does not
+   * block the new attempt: the stuck Test is simply left for the next start.
+   */
+  private async finishStuckPractice(
+    actor: TestActor,
+    lessonPublicId: string,
+    now: Date,
+  ): Promise<void> {
+    const stuck = await this.deps.tests.findStuckPracticeTests(actor.publicId, lessonPublicId);
+    for (const publicId of stuck) {
+      try {
+        await this.getTest(actor, publicId, now);
+      } catch {
+        // Left FINALIZING; retried on the next start.
+      }
+    }
   }
 
   async getTest(actor: TestActor, publicId: string, now: Date): Promise<TestView> {

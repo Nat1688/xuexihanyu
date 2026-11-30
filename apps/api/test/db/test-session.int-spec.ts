@@ -447,6 +447,32 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
   });
 
+  it('re-review R1: starting practice again finishes a stuck practice Test first, exactly once', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW);
+    const q = view.questions[0].questionPublicId;
+    await tests.saveDraft(a.actor, view.sessionPublicId, q, await keyOf(q), NOW);
+    // The submit started grading and its request failed; the tab is gone.
+    await testRepo.beginFinalize(view.sessionPublicId, a.row.publicId, token());
+    // Another device (or a reload) starts practice on the same lesson.
+    const next = await tests.startTest(a.actor, lesson.publicId, NOW);
+    expect(next.sessionPublicId).not.toBe(view.sessionPublicId);
+    expect(next.status).toBe('ACTIVE');
+    const old = await prisma.studySession.findUniqueOrThrow({
+      where: { publicId: view.sessionPublicId },
+    });
+    expect(old.status).toBe('FINALIZED');
+    expect((await tests.getTest(a.actor, view.sessionPublicId, NOW)).result?.score).toMatchObject({
+      answered: 1,
+      correct: 1,
+    });
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
+    // Starting once more neither regrades nor adds evidence.
+    await tests.startTest(a.actor, lesson.publicId, NOW);
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
+  });
+
   it('expiry finalizes with the drafts as they are', async () => {
     const { lesson, students } = await fixture();
     const [a] = students;

@@ -103,6 +103,23 @@ export class PrismaTestSessionRepository {
     return row?.publicId ?? null;
   }
 
+  /** Practice (unassigned) Tests of this lesson left FINALIZING by an interrupted submit. */
+  async findStuckPracticeTests(actorPublicId: string, lessonPublicId: string): Promise<string[]> {
+    const rows = await this.prisma.studySession.findMany({
+      where: {
+        actor: { publicId: actorPublicId },
+        lesson: { publicId: lessonPublicId },
+        kind: 'TEST',
+        assignment: null,
+        status: 'FINALIZING',
+      },
+      orderBy: [{ createdAt: 'asc' }, { publicId: 'asc' }],
+      select: { publicId: true },
+      take: 10,
+    });
+    return rows.map((r) => r.publicId);
+  }
+
   /**
    * Resume the Test or create it with every question, atomically. Free practice
    * resumes only an ACTIVE unexpired Test; an assignment resumes its Test in any state.
