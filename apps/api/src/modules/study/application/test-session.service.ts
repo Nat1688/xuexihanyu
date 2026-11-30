@@ -285,13 +285,15 @@ export class TestSessionService {
     let record = await this.deps.tests.findTest(publicId, actor.publicId);
     if (!record) throw new StudentSessionNotFoundError();
     const expiredToken = expiryToken(publicId);
-    if (
-      (record.status === 'ACTIVE' && record.expiresAt.getTime() <= now.getTime()) ||
-      (record.status === 'FINALIZING' && record.finalizeToken === expiredToken)
-    ) {
-      // Expiry policy: finalize with the drafts as they are (also resumes an
-      // interrupted expiry finalization).
+    if (record.status === 'ACTIVE' && record.expiresAt.getTime() <= now.getTime()) {
+      // Expiry policy: finalize with the drafts as they are.
       await this.finalize(actor, publicId, expiredToken, now);
+      record = (await this.deps.tests.findTest(publicId, actor.publicId))!;
+    } else if (record.status === 'FINALIZING') {
+      // An interrupted finalization (expiry, or a submit whose request failed part
+      // way) is resumed with the token it started with, so it completes from any
+      // tab or device: the stored token keeps grading idempotent.
+      await this.finalize(actor, publicId, record.finalizeToken ?? expiredToken, now);
       record = (await this.deps.tests.findTest(publicId, actor.publicId))!;
     }
     const rows = await this.deps.tests.listQuestions(publicId, actor.publicId);
@@ -366,7 +368,19 @@ export class TestSessionService {
     const expired =
       (record.status === 'ACTIVE' && record.expiresAt.getTime() <= now.getTime()) ||
       record.finalizeToken === expiryToken(publicId);
-    if (!expired) await this.finalize(actor, publicId, token, now);
+    // A finalization already under way is resumed by getTest with its own token,
+    // whatever token this request carries (the original may be lost with its tab).
+    if (!expired && record.status !== 'FINALIZING') {
+      try {
+        await this.finalize(actor, publicId, token, now);
+      } catch (error) {
+        // Lost a race with another submit: resume its grading (getTest below) unless
+        // it already finished, which stays a conflict.
+        if (!(error instanceof StudentAlreadyAnsweredError)) throw error;
+        const latest = await this.deps.tests.findTest(publicId, actor.publicId);
+        if (latest?.status !== 'FINALIZING') throw error;
+      }
+    }
     return this.getTest(actor, publicId, now);
   }
 

@@ -619,6 +619,34 @@ async function main() {
       assert.deepEqual(consoleErrors, []);
     },
   );
+
+  await step(
+    'release audit MEDIUM-1: the submit confirmation shows the answers the server will grade',
+    async () => {
+      const typing = newTestQuestions.find((q) => q.format === 'TYPING');
+      const label = `Câu trả lời câu ${typing.position + 1}`;
+      const session = await prisma.studySession.findFirst({
+        where: { actorId: student.id, kind: 'TEST', status: 'ACTIVE' },
+      });
+      // The Test stays open here while "another device" changes this answer.
+      const res = await call(
+        sPage,
+        `/student/study/tests/${session.publicId}/questions/${typing.publicId}/draft`,
+        'POST',
+        { answer: '谢谢' },
+      );
+      assert.equal(res.status, 200);
+      assert.equal(await sPage.getByLabel(label).inputValue(), '再见');
+      await sPage.getByRole('button', { name: 'Nộp bài kiểm tra' }).click();
+      await sPage.getByRole('alertdialog', { name: 'Xác nhận nộp bài' }).waitFor();
+      assert.equal(await sPage.getByLabel(label).inputValue(), '谢谢');
+      await sPage.getByRole('button', { name: 'Tiếp tục làm' }).click();
+      const stored = await prisma.answerSession.findUniqueOrThrow({ where: { id: typing.id } });
+      assert.equal(stored.draftAnswer, '谢谢');
+      assert.equal(await testCount(), 2);
+      assert.deepEqual(consoleErrors, []);
+    },
+  );
 }
 
 main()

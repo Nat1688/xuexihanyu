@@ -312,8 +312,11 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     ]);
     const won = outcomes.filter((o) => o.status === 'fulfilled');
     const lost = outcomes.filter((o) => o.status === 'rejected') as PromiseRejectedResult[];
-    expect(won).toHaveLength(1);
-    expect(lost[0].reason).toBeInstanceOf(StudentAlreadyAnsweredError);
+    // One token wins. The other request either resumes that grading (release audit
+    // HIGH-1) or, if it arrives after grading finished, gets the conflict; exactly-once
+    // grading is asserted on the evidence below either way.
+    expect(won.length).toBeGreaterThanOrEqual(1);
+    for (const l of lost) expect(l.reason).toBeInstanceOf(StudentAlreadyAnsweredError);
     const winner = (
       await prisma.studySession.findFirstOrThrow({ where: { publicId: view.sessionPublicId } })
     ).finalizeToken!;
@@ -397,15 +400,50 @@ describeDb('M7 configurable Test (PostgreSQL 17)', () => {
     expect((await testRepo.beginFinalize(view.sessionPublicId, a.row.publicId, t)).kind).toBe(
       'STARTED',
     );
-    const stuck = await tests.getTest(a.actor, view.sessionPublicId, NOW);
-    expect(stuck.status).toBe('FINALIZING');
-    expect(stuck.result).toBeNull();
+    // While FINALIZING, drafts are closed.
     await expect(
       tests.saveDraft(a.actor, view.sessionPublicId, view.questions[1].questionPublicId, 'x', NOW),
     ).rejects.toBeInstanceOf(StudentSessionExpiredError);
     const done = await tests.submit(a.actor, view.sessionPublicId, t, NOW);
     expect(done.status).toBe('FINALIZED');
     expect(done.result?.score.correct).toBe(1);
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
+  });
+
+  it('release audit HIGH-1: a stuck submit completes from another tab or device, exactly once', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW);
+    const q = view.questions[0].questionPublicId;
+    await tests.saveDraft(a.actor, view.sessionPublicId, q, await keyOf(q), NOW);
+    const original = token();
+    // The submit started grading, then its request failed; the tab (and its token) is gone.
+    expect(
+      (await testRepo.beginFinalize(view.sessionPublicId, a.row.publicId, original)).kind,
+    ).toBe('STARTED');
+    // Another device submits with its own token: the grading resumes instead of a 409.
+    const done = await tests.submit(a.actor, view.sessionPublicId, token(), NOW);
+    expect(done.status).toBe('FINALIZED');
+    expect(done.result?.score).toMatchObject({ totalQuestions: 4, answered: 1, correct: 1 });
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
+    // The original token and plain reopening agree; nothing is counted twice.
+    expect((await tests.submit(a.actor, view.sessionPublicId, original, NOW)).status).toBe(
+      'FINALIZED',
+    );
+    expect((await tests.getTest(a.actor, view.sessionPublicId, NOW)).result?.score.correct).toBe(1);
+    expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
+  });
+
+  it('release audit HIGH-1: reopening a stuck submit (no token at all) completes the grading', async () => {
+    const { lesson, students } = await fixture();
+    const [a] = students;
+    const view = await tests.startTest(a.actor, lesson.publicId, NOW);
+    const q = view.questions[1].questionPublicId;
+    await tests.saveDraft(a.actor, view.sessionPublicId, q, await keyOf(q), NOW);
+    await testRepo.beginFinalize(view.sessionPublicId, a.row.publicId, token());
+    const reopened = await tests.getTest(a.actor, view.sessionPublicId, NOW);
+    expect(reopened.status).toBe('FINALIZED');
+    expect(reopened.result?.score).toMatchObject({ answered: 1, correct: 1 });
     expect(await prisma.learningEvent.count({ where: { actorId: a.row.id } })).toBe(1);
   });
 

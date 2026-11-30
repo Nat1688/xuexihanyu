@@ -154,11 +154,16 @@ export const studentApi = {
   async logout(): Promise<void> {
     try {
       await request<void>('POST', '/auth/logout');
-    } finally {
-      // Unsaved Test answers must not stay readable for the next person on this
-      // computer, even when the logout request fails or the session already expired.
-      clearTestDrafts();
+    } catch (err) {
+      // Already logged out (session expired): the student is leaving, so clear.
+      // Any other failure keeps the student on the page, still signed in, and an
+      // open Test must keep saving: its drafts are cleared on the way to the login
+      // screen instead (App's toLogin).
+      if (err instanceof ApiError && err.status === 401) clearTestDrafts();
+      throw err;
     }
+    // Unsaved Test answers must not stay readable for the next person on this computer.
+    clearTestDrafts();
   },
 
   async me(): Promise<Principal | null> {

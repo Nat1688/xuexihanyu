@@ -437,7 +437,7 @@ describe('DraftSaver (review fix F2/F3)', () => {
     closeDraftSaver('S9');
   });
 
-  it('review finding 2: a failed or expired logout still clears unsaved answers', async () => {
+  it('review finding 2: an expired-session logout (401) clears unsaved answers', async () => {
     const storage = memoryStorage() as ReturnType<typeof memoryStorage> & Partial<Storage>;
     Object.defineProperty(storage, 'length', { get: () => storage.data.size });
     storage.key = (i: number) => [...storage.data.keys()][i] ?? null;
@@ -457,6 +457,38 @@ describe('DraftSaver (review fix F2/F3)', () => {
       else Reflect.deleteProperty(globalThis, 'sessionStorage');
       if (originalDocument) Object.defineProperty(global, 'document', originalDocument);
       else Reflect.deleteProperty(global, 'document');
+    }
+  });
+
+  it('release audit HIGH-2: a logout that fails (not 401) keeps the open Test saving', async () => {
+    const storage = memoryStorage() as ReturnType<typeof memoryStorage> & Partial<Storage>;
+    Object.defineProperty(storage, 'length', { get: () => storage.data.size });
+    storage.key = (i: number) => [...storage.data.keys()][i] ?? null;
+    const { saver, calls } = harness(undefined, { sessionId: 'S7', storage });
+    expect(draftSaverFor('S7', () => saver)).toBe(saver);
+    const originalFetch = global.fetch;
+    const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+    const originalDocument = Object.getOwnPropertyDescriptor(global, 'document');
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage });
+    Object.defineProperty(global, 'document', { configurable: true, value: { cookie: '' } });
+    global.fetch = jest.fn(async () => new Response('{}', { status: 503 }));
+    try {
+      await expect(studentApi.logout()).rejects.toBeTruthy();
+      // Still signed in and still on the Test: a new answer is saved, not dropped.
+      expect(saver.isClosed).toBe(false);
+      saver.change('q2', 'B', true);
+      await tick();
+      expect(calls.map((c) => c.value)).toEqual(['B']);
+      calls[0].resolve();
+      await saver.flush();
+      expect(saver.hasPending()).toBe(false);
+    } finally {
+      global.fetch = originalFetch;
+      if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage);
+      else Reflect.deleteProperty(globalThis, 'sessionStorage');
+      if (originalDocument) Object.defineProperty(global, 'document', originalDocument);
+      else Reflect.deleteProperty(global, 'document');
+      closeDraftSaver('S7');
     }
   });
 });

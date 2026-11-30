@@ -83,6 +83,7 @@ export function TestSession({
   const testRef = useRef<TestView | null>(null);
   /** Latest handler for a failed draft save (kept in a ref for the saver's callbacks). */
   const onSaveError = useRef<(err: unknown) => void>(() => undefined);
+  const reloadRef = useRef<(() => Promise<TestView | null>) | null>(null);
   /** This screen, as the Test's draft saver sees it (one object per mounted screen). */
   const screen = useRef<DraftScreen>({
     onStateChange: (questionId, state) => {
@@ -186,7 +187,10 @@ export function TestSession({
     const onHide = () => saver.current?.flushOnUnload();
     // Back from the back/forward cache: continue saving what is still pending.
     const onShow = (event: Event) => {
-      if ((event as PageTransitionEvent).persisted) saver.current?.attach(screen.current);
+      if (!(event as PageTransitionEvent).persisted) return;
+      saver.current?.attach(screen.current);
+      // The page may have sat in the cache while another device changed answers.
+      void reloadRef.current?.();
     };
     globalThis.addEventListener?.('pagehide', onHide);
     globalThis.addEventListener?.('pageshow', onShow);
@@ -213,6 +217,42 @@ export function TestSession({
     }
     if (mounted.current) setError(testError(err));
     return true;
+  }
+
+  /** Re-read the Test from the server: answers changed elsewhere replace stale ones. */
+  async function reload(): Promise<TestView | null> {
+    const current = testRef.current;
+    if (!current) return null;
+    const since = draftClock();
+    const view = await testApi.get(current.sessionId);
+    if (mounted.current) accept(view, since);
+    return view;
+  }
+  reloadRef.current = () =>
+    reload().catch((err: unknown) => {
+      void refreshAfterClose(err).then((handled) => {
+        if (!handled) fail(err);
+      });
+      return null;
+    });
+
+  /**
+   * Before asking to confirm: save everything, then show what the server holds, so
+   * the answers (and the unanswered count) on screen are the ones that will be graded.
+   */
+  async function openConfirm() {
+    if (!test || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await saver.current?.flush();
+      const view = await reload();
+      if (mounted.current && view?.status === 'ACTIVE') setConfirming(true);
+    } catch (err) {
+      if (!(await refreshAfterClose(err))) fail(err);
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
   }
 
   onSaveError.current = (err: unknown) => {
@@ -436,7 +476,7 @@ export function TestSession({
               type="button"
               className="clp-button"
               disabled={busy}
-              onClick={() => setConfirming(true)}
+              onClick={() => void openConfirm()}
             >
               Nộp bài kiểm tra
             </button>
