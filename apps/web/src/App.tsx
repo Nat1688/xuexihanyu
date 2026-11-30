@@ -25,6 +25,7 @@ import {
   rememberExercise,
 } from './exercise-resume';
 import { LoginScreen } from './screens/LoginScreen';
+import { clearTestDrafts } from './study/test-drafts';
 import { ResultScreen } from './screens/ResultScreen';
 import { TodayScreen } from './screens/TodayScreen';
 import { TeacherWorkspace } from './teacher/TeacherWorkspace';
@@ -97,6 +98,8 @@ export function App() {
   const toLogin = useCallback(() => {
     drafts.current = {};
     forgetExercise(sessionStorage);
+    // Every way back to the login screen (logout, failed logout, expired session).
+    clearTestDrafts();
     setPrincipal(null);
     setTeacherBusy(false);
     setNextError(null);

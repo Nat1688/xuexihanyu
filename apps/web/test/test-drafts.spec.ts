@@ -15,6 +15,11 @@ import {
   type DraftStorage,
   type DraftValue,
 } from '../src/study/test-drafts';
+import { studentApi } from '../src/api/client';
+
+jest.mock('../src/config/public-config', () => ({
+  getPublicConfig: () => ({ apiBaseUrl: '/api' }),
+}));
 
 interface Call {
   questionId: string;
@@ -414,7 +419,7 @@ describe('DraftSaver (review fix F2/F3)', () => {
     saver.close();
   });
 
-  it('review L-4: logging out stops every saver and removes every Test copy', () => {
+  it('review L-4: logging out stops every saver and removes unsaved answers but keeps submit tokens', () => {
     const storage = memoryStorage() as ReturnType<typeof memoryStorage> & Partial<Storage>;
     Object.defineProperty(storage, 'length', { get: () => storage.data.size });
     storage.key = (i: number) => [...storage.data.keys()][i] ?? null;
@@ -425,8 +430,33 @@ describe('DraftSaver (review fix F2/F3)', () => {
     const saver = draftSaverFor('S9', make);
     clearTestDrafts(storage);
     expect(saver.isClosed).toBe(true);
-    expect([...storage.data.keys()]).toEqual(['other.key']);
+    // The submit token is an idempotency key: dropping it would leave a Test caught
+    // mid-submit unfinalizable after logging back in (re-review finding 1).
+    expect([...storage.data.keys()].sort()).toEqual(['clp.test.submit.S9', 'other.key']);
     expect(draftSaverFor('S9', make)).not.toBe(saver);
     closeDraftSaver('S9');
+  });
+
+  it('review finding 2: a failed or expired logout still clears unsaved answers', async () => {
+    const storage = memoryStorage() as ReturnType<typeof memoryStorage> & Partial<Storage>;
+    Object.defineProperty(storage, 'length', { get: () => storage.data.size });
+    storage.key = (i: number) => [...storage.data.keys()][i] ?? null;
+    storage.setItem('clp.test.unsaved.S8', '{"q1":{"value":"secret","base":null}}');
+    const originalFetch = global.fetch;
+    const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+    const originalDocument = Object.getOwnPropertyDescriptor(global, 'document');
+    Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: storage });
+    Object.defineProperty(global, 'document', { configurable: true, value: { cookie: '' } });
+    global.fetch = jest.fn(async () => new Response('{}', { status: 401 }));
+    try {
+      await expect(studentApi.logout()).rejects.toBeTruthy();
+      expect(storage.data.has('clp.test.unsaved.S8')).toBe(false);
+    } finally {
+      global.fetch = originalFetch;
+      if (originalStorage) Object.defineProperty(globalThis, 'sessionStorage', originalStorage);
+      else Reflect.deleteProperty(globalThis, 'sessionStorage');
+      if (originalDocument) Object.defineProperty(global, 'document', originalDocument);
+      else Reflect.deleteProperty(global, 'document');
+    }
   });
 });

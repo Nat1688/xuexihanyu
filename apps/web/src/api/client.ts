@@ -152,9 +152,13 @@ export const studentApi = {
   },
 
   async logout(): Promise<void> {
-    await request<void>('POST', '/auth/logout');
-    // Unsaved Test answers must not stay readable for the next person on this computer.
-    clearTestDrafts();
+    try {
+      await request<void>('POST', '/auth/logout');
+    } finally {
+      // Unsaved Test answers must not stay readable for the next person on this
+      // computer, even when the logout request fails or the session already expired.
+      clearTestDrafts();
+    }
   },
 
   async me(): Promise<Principal | null> {

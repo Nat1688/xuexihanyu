@@ -42,8 +42,10 @@ interface BackupEntry {
   base: DraftValue;
 }
 
+const DRAFT_BACKUP_PREFIX = 'clp.test.unsaved.';
+
 export function draftBackupKey(sessionId: string): string {
-  return `clp.test.unsaved.${sessionId}`;
+  return `${DRAFT_BACKUP_PREFIX}${sessionId}`;
 }
 
 function readBackup(storage: DraftStorage | null, key: string): Record<string, BackupEntry> {
@@ -420,9 +422,11 @@ export function closeDraftSaver(sessionId: string): void {
 }
 
 /**
- * Logging out: stop every saver and remove every Test copy (unsaved drafts and
- * submission tokens) from this tab's sessionStorage, so the next person using
- * the computer cannot read them.
+ * Logging out: stop every saver and remove every unsaved Test answer from this
+ * tab's sessionStorage, so the next person using the computer cannot read them.
+ * Submission tokens (`clp.test.submit.*`) are kept on purpose: they are random
+ * idempotency keys, not student content, and a Test caught mid-submit can only
+ * be finalized again with its original token.
  */
 export function clearTestDrafts(storage: DraftStorage | null = defaultStorage()): void {
   for (const saver of [...registry.values()]) saver.close();
@@ -434,7 +438,7 @@ export function clearTestDrafts(storage: DraftStorage | null = defaultStorage())
     const length = typeof store.length === 'number' ? store.length : 0;
     for (let i = 0; i < length; i += 1) {
       const key = store.key?.(i);
-      if (key && key.startsWith('clp.test.')) keys.push(key);
+      if (key && key.startsWith(DRAFT_BACKUP_PREFIX)) keys.push(key);
     }
     for (const key of keys) storage.removeItem(key);
   } catch {
