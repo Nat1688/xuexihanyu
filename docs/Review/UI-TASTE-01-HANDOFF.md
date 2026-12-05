@@ -107,3 +107,16 @@ Không có migration, không đổi schema, không đổi cấu hình hay secret
 ## 7. Scope / contract có đổi không
 
 **CÓ, nhỏ, chờ PO:** xem M3 ở mục 5. Ngoài ra KHÔNG.
+
+## 8. Phát hành homelab (xuexihanyu.online) — 2026-12-05
+
+Owner yêu cầu "deploy lên homelab" trong chat. Phát hành **chỉ web** theo `deploy/homelab/README.md`; API và DB giữ nguyên, không có migration.
+
+- **Release:** `ui-taste-01-web-20261205t031834z`, nguồn là commit đã push `b5f23a6` (`claude/ui-taste-01-design-system`).
+- **preflight:** PASS (web `sha256:38fa9a8f06c5` = `37a5a4a`, api `sha256:a7e4f662c23d`, migrations 12).
+- **build:** PASS (web `sha256:0fffec626818`, 126 tài nguyên).
+- **stage, rollout `--services web`, verify:** PASS.
+- **`verify-public.cjs https://xuexihanyu.online`:** `PUBLIC_PASS`, 126 tài nguyên.
+- **Rollback (chỉ image web):** `python3 release.py rollback /home/nam/apps/xuexihanyu-releases/ui-taste-01-web-20261205t031834z`. Lệnh này trả lại web `sha256:38fa9a8f06c5`.
+- **Chưa kiểm:** luồng giáo viên và học viên bằng tài khoản thật trên production. Mới kiểm trang đăng nhập công khai (desktop và 390px, không có lỗi JS).
+- **PR #4 vẫn chưa merge.** Production hiện chạy commit của nhánh PR, không phải nhánh release.
