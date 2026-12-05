@@ -1,0 +1,476 @@
+/* UI-TASTE-01 layout: page shell, workspace (sidebar + content), page headers, login. */
+
+/* ---------- Page shell ---------- */
+.clp-shell {
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: var(--sp-5);
+}
+.clp-shell > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-5);
+}
+.clp-shell > header > p {
+  margin: 0;
+  color: var(--c-ink);
+  font-weight: var(--fw-bold);
+}
+.clp-shell > header .clp-actions {
+  margin: 0;
+}
+.clp-shell.tw-shell {
+  max-width: none;
+  padding: 0;
+}
+.clp-shell.tw-shell > header {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-5);
+  border-bottom: var(--line);
+  background: var(--c-surface);
+}
+.learning-tool-entry {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 var(--sp-4);
+}
+
+/* ---------- Brand ---------- */
+.ink-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.ink-brand-mark {
+  display: grid;
+  flex: 0 0 40px;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  font-family: var(--font-zh);
+  font-size: 24px;
+  font-weight: var(--fw-bold);
+  line-height: 1;
+}
+.ink-brand strong {
+  display: block;
+  color: var(--c-ink);
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-bold);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.ink-brand small {
+  display: block;
+  margin-top: 2px;
+  color: var(--c-muted);
+  font-size: var(--fs-label);
+}
+
+/* ---------- Workspace ---------- */
+.tw-workspace,
+.student-workspace.ink-student {
+  display: grid;
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+  min-height: 100vh;
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  /* Paint the sidebar column to the page foot (the sidebar itself is sticky). */
+  background: linear-gradient(
+    to right,
+    var(--c-surface) calc(var(--sidebar-w) - 1px),
+    var(--c-line) calc(var(--sidebar-w) - 1px) var(--sidebar-w),
+    var(--c-bg) var(--sidebar-w)
+  );
+  color: var(--c-ink);
+}
+.tw-sidebar,
+.ink-student-sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  height: 100vh;
+  overflow-y: auto;
+  padding: var(--sp-5) var(--sp-4);
+  border-right: var(--line);
+  background: var(--c-surface);
+}
+.ink-sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.ink-menu-toggle {
+  display: none;
+}
+.tw-sidebar nav,
+.ink-student-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tw-nav {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 6px var(--sp-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--c-ink);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+  line-height: 1.35;
+  text-align: left;
+  transition:
+    background-color var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+.tw-nav:hover:enabled {
+  background: var(--c-surface-2);
+}
+.tw-nav.active,
+.tw-nav[aria-current='page'] {
+  background: var(--c-accent-soft);
+  color: var(--c-accent-hover);
+  font-weight: var(--fw-semibold);
+}
+.tw-nav.active::before,
+.tw-nav[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  inset: 10px auto 10px calc(-1 * var(--sp-4));
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--c-accent);
+}
+.ink-nav-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-sm);
+  background: var(--c-surface-2);
+  color: var(--c-muted);
+}
+.tw-nav.active .ink-nav-icon,
+.tw-nav[aria-current='page'] .ink-nav-icon {
+  background: var(--c-surface);
+  color: var(--c-accent);
+}
+.tw-profile,
+.ink-student-profile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: auto;
+  padding-top: var(--sp-4);
+  border-top: var(--line);
+  overflow-wrap: anywhere;
+}
+.tw-profile strong {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  word-break: break-all;
+}
+.tw-profile small {
+  color: var(--c-muted);
+  font-size: var(--fs-label);
+}
+.tw-profile .clp-button,
+.ink-student-profile .clp-button {
+  align-self: stretch;
+}
+.tw-content,
+.ink-student-content {
+  width: 100%;
+  max-width: calc(var(--content-max) + 2 * var(--sp-7));
+  min-width: 0;
+  padding: var(--sp-6) var(--sp-7) var(--sp-8);
+}
+
+/* ---------- Page headers ---------- */
+.ink-student-heading,
+.tw-dashboard-heading,
+.ink-teacher-hero,
+.tw-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin: 0 0 var(--sp-5);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+}
+.ink-student-heading > div,
+.tw-dashboard-heading > div:first-child,
+.ink-teacher-hero > div:first-child,
+.tw-section-heading > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.ink-student-heading h1,
+.tw-dashboard-heading h1,
+.ink-teacher-hero h1 {
+  margin: 0;
+  color: var(--c-ink);
+}
+.ink-student-heading p,
+.tw-dashboard-heading p,
+.ink-teacher-hero p,
+.tw-section-heading p {
+  margin: var(--sp-1) 0 0;
+  color: var(--c-muted);
+}
+.tw-section-heading h2,
+.tw-section-heading h1 {
+  margin: 0;
+}
+.tw-dashboard-heading .clp-actions,
+.ink-teacher-hero .clp-actions,
+.tw-section-heading .clp-actions {
+  margin: 0;
+}
+.tw-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--sp-4);
+}
+.tw-workspace h1,
+.ink-student-content h1 {
+  font-size: var(--fs-h1);
+}
+.ink-student-content > section > h2,
+.ink-student-content > div > h2 {
+  font-size: var(--fs-2xl);
+}
+
+/* ---------- Login ---------- */
+.ink-login.clp-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  align-items: center;
+  column-gap: var(--sp-8);
+  max-width: none;
+  margin: 0;
+  padding: var(--sp-5) 0 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+.clp-shell:has(.ink-login) {
+  max-width: 1200px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.clp-shell:has(.ink-login) > main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.cultural-welcome {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  padding: var(--sp-5) 0;
+}
+.cultural-title {
+  margin: 0;
+  color: var(--c-accent);
+  font-family: var(--font-sans);
+  font-size: clamp(32px, 2.5vw + 20px, 48px);
+  font-weight: 900;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.cultural-title span {
+  display: block;
+  margin-top: var(--sp-3);
+  color: var(--c-info);
+  font-family: var(--font-brand);
+  font-size: clamp(48px, 4vw + 28px, 80px);
+  font-weight: 900;
+  line-height: 1.25;
+}
+.cultural-intro {
+  margin: var(--sp-4) 0 0;
+  color: var(--c-muted);
+  font-size: var(--fs-lg);
+}
+.cultural-auth {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  padding: var(--sp-6);
+  border: var(--line);
+  border-radius: var(--r-lg);
+  background: var(--c-surface);
+  box-shadow: var(--shadow-2);
+}
+.cultural-auth .ink-brand {
+  margin-bottom: var(--sp-5);
+}
+.cultural-auth h2 {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-2xl);
+}
+.cultural-auth .clp-actions > .clp-button {
+  width: 100%;
+}
+.cultural-auth > p:last-child {
+  margin: var(--sp-4) 0 0;
+}
+.cultural-auth > p:last-child .clp-button {
+  justify-content: flex-start;
+  min-height: var(--control-h);
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-accent);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cultural-auth > p:last-child .clp-button:hover:enabled {
+  background: transparent;
+  color: var(--c-accent-hover);
+  text-decoration-thickness: 2px;
+}
+.cultural-landmarks {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1646 / 390;
+  margin-top: var(--sp-6);
+  background: url('../assets/cultural-landmarks.webp') center bottom / contain no-repeat;
+  pointer-events: none;
+}
+
+/* ---------- Tablet and phone: top bar + full-screen menu ---------- */
+@media (max-width: 1023px) {
+  .tw-workspace,
+  .student-workspace.ink-student {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+    background: var(--c-bg);
+  }
+  .tw-sidebar,
+  .ink-student-sidebar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: auto;
+    overflow: visible;
+    padding: var(--sp-2) var(--sp-4);
+    border-right: 0;
+    border-bottom: var(--line);
+    gap: 0;
+  }
+  .ink-menu-toggle {
+    display: inline-flex;
+  }
+  .tw-sidebar:not(.is-open) > nav,
+  .ink-student-sidebar:not(.is-open) > nav,
+  .tw-sidebar:not(.is-open) > .tw-profile,
+  .ink-student-sidebar:not(.is-open) > .ink-student-profile {
+    display: none;
+  }
+  .tw-sidebar.is-open,
+  .ink-student-sidebar.is-open {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    gap: var(--sp-4);
+    overflow-y: auto;
+    padding-bottom: var(--sp-6);
+  }
+  .tw-sidebar.is-open .tw-nav,
+  .ink-student-sidebar.is-open .tw-nav {
+    min-height: 52px;
+    font-size: var(--fs-md);
+  }
+  .tw-nav.active::before,
+  .tw-nav[aria-current='page']::before {
+    left: calc(-1 * var(--sp-4));
+  }
+  .tw-content,
+  .ink-student-content {
+    padding: var(--sp-5) var(--sp-5) var(--sp-7);
+  }
+  .ink-login.clp-card {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-5);
+    padding-top: 0;
+  }
+  .cultural-welcome {
+    padding: var(--sp-3) 0 0;
+    text-align: center;
+  }
+  .cultural-auth {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+    width: min(100%, 440px);
+  }
+  .cultural-landmarks {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .clp-shell {
+    padding: var(--sp-4);
+  }
+  .clp-shell.tw-shell > header {
+    padding: var(--sp-2) var(--sp-4);
+  }
+  .tw-content,
+  .ink-student-content {
+    padding: var(--sp-4) var(--sp-4) var(--sp-7);
+  }
+  .cultural-auth {
+    padding: var(--sp-5) var(--sp-4);
+  }
+  .cultural-title span {
+    margin-top: var(--sp-2);
+  }
+  .cultural-intro {
+    font-size: var(--fs-md);
+  }
+}
+
+/* Full-screen workspace menu open (below 1024px): the page behind neither scrolls nor
+ * takes focus. The App header (role switch) sits under the fixed menu, so hide it too. */
+.clp-menu-open,
+.clp-menu-open body {
+  overflow: hidden;
+}
+.clp-menu-open .clp-shell > header {
+  visibility: hidden;
+}

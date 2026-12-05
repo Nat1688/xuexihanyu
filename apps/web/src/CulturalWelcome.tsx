@@ -3,7 +3,6 @@ export function CulturalWelcome() {
   return (
     <>
       <div className="cultural-welcome">
-        <p className="cultural-eyebrow">你好 · MỖI NGÀY MỘT CHÚT TIẾNG TRUNG</p>
         <h1 className="cultural-title">
           HỌC TIẾNG TRUNG
           <span lang="zh-Hans">学习汉语</span>

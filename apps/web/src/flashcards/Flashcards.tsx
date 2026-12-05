@@ -38,7 +38,6 @@ export function Flashcards({
     <section className="flashcards" aria-labelledby="flashcard-heading">
       <div className="tw-section-heading">
         <div>
-          <p className="ink-eyebrow">Ôn tập theo nhịp của bạn</p>
           <h2 id="flashcard-heading">Flashcard ôn tập</h2>
         </div>
         <button className="clp-button clp-button--secondary" onClick={onOverview}>
@@ -55,7 +54,9 @@ export function Flashcards({
       ) : (
         <>
           {catalog.state.status === 'loading' ? (
-            <p role="status">Đang tải khóa học của bạn…</p>
+            <p role="status" className="clp-loading">
+              Đang tải khóa học của bạn…
+            </p>
           ) : catalog.state.status === 'error' ? (
             <div role="alert" className="clp-error">
               <p>{classroomError(catalog.state.error)}</p>
@@ -172,7 +173,11 @@ function CourseDeck({
     }
   }
   if (resource.state.status === 'loading')
-    return <p role="status">Đang tải bài học đã xuất bản…</p>;
+    return (
+      <p role="status" className="clp-loading">
+        Đang tải bài học đã xuất bản…
+      </p>
+    );
   if (resource.state.status === 'error')
     return (
       <div role="alert" className="clp-error">

@@ -22,7 +22,6 @@ export function LearningTools({ onClose }: { onClose: () => void }) {
     <section className="learning-tools" aria-labelledby="learning-tools-heading">
       <div className="tw-section-heading">
         <div>
-          <p className="tw-eyebrow">Luyện thêm mỗi ngày</p>
           <h1 id="learning-tools-heading" tabIndex={-1} ref={heading}>
             Công cụ học tập
           </h1>

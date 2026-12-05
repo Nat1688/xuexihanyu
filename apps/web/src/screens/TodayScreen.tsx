@@ -74,7 +74,11 @@ export function TodayScreen({ principal, onContinue, onLoggedOut }: TodayScreenP
         </button>
       </p>
 
-      {loading ? <p role="status">Đang tải kế hoạch học…</p> : null}
+      {loading ? (
+        <p role="status" className="clp-loading">
+          Đang tải kế hoạch học…
+        </p>
+      ) : null}
 
       {error ? (
         <p className="clp-error" role="alert">

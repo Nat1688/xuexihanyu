@@ -265,6 +265,10 @@ async function step(name, action) {
       assert.equal(icons.length, 11);
       assert.equal(new Set(icons).size, 11);
       assert.equal(await page.locator('.ink-student-nav svg:not([aria-hidden="true"])').count(), 0);
+      // UI-TASTE-01: below 1024px the student navigation sits behind the "Menu" button.
+      const toggle = page.locator('.ink-menu-toggle');
+      if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
+        await toggle.click();
       await page.getByRole('button', { name: 'Tự học', exact: true }).click();
       await page.getByRole('heading', { name: 'Hôm nay', exact: true }).waitFor();
       for (const width of [1440, 768, 390]) {
