@@ -2,7 +2,6 @@ import { classroomApi, classroomError } from '../api/classrooms';
 import { useResource, type Resource } from '../teacher/useResource';
 import { displayDate } from '../teacher/model';
 import { displayNumber } from '../ui-vi';
-import { InkArtwork } from '../InkArtwork';
 
 function DataState<T>({
   state,
@@ -13,7 +12,12 @@ function DataState<T>({
   retry: () => void;
   children: (value: T) => React.ReactNode;
 }) {
-  if (state.status === 'loading') return <p role="status">Đang tải tiến độ học tập…</p>;
+  if (state.status === 'loading')
+    return (
+      <p role="status" className="clp-loading">
+        Đang tải tiến độ học tập…
+      </p>
+    );
   if (state.status === 'error')
     return (
       <div role="alert" className="clp-error">
@@ -121,7 +125,6 @@ export function StudentDashboard({
                 mà bạn đang có quyền truy cập.
               </p>
               <div className="ink-dashboard-next">
-                <InkArtwork kind="landscape" />
                 <p className="ink-eyebrow">Bước tiếp theo</p>
                 <h3>
                   {pending[0]?.lessonTitle ||

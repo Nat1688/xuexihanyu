@@ -1,0 +1,194 @@
+/* UI-TASTE-01 base: reset, typography, links, focus and accessibility helpers. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--c-bg);
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-sans);
+  line-height: var(--lh-tight);
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: var(--fs-h1);
+  font-weight: var(--fw-bold);
+  margin: 0 0 var(--sp-3);
+}
+
+h2 {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-bold);
+  margin: 0 0 var(--sp-3);
+}
+
+h3 {
+  font-size: var(--fs-lg);
+  font-weight: var(--fw-semibold);
+  margin: 0 0 var(--sp-2);
+}
+
+p {
+  margin: 0 0 var(--sp-4);
+}
+
+small {
+  font-size: var(--fs-sm);
+}
+
+a {
+  color: var(--c-accent);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1px;
+}
+
+a:hover {
+  color: var(--c-accent-hover);
+  text-decoration-thickness: 2px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  scroll-margin-block: calc(var(--sp-8) + var(--sp-4));
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+input,
+textarea,
+select {
+  max-width: 100%;
+}
+
+textarea {
+  resize: vertical;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--c-accent);
+  width: 20px;
+  height: 20px;
+}
+
+label {
+  font-weight: var(--fw-semibold);
+}
+
+fieldset {
+  min-width: 0;
+}
+
+img,
+svg,
+video,
+audio {
+  max-width: 100%;
+}
+
+summary {
+  cursor: pointer;
+  min-height: var(--control-h);
+  display: list-item;
+  padding-block: var(--sp-2);
+  font-weight: var(--fw-semibold);
+}
+
+:lang(zh),
+[lang^='zh'] {
+  font-family: var(--font-zh);
+  letter-spacing: normal;
+}
+
+/* One focus ring for every control; it never animates. */
+:focus-visible {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
+.clp-skip-link {
+  position: absolute;
+  left: var(--sp-2);
+  top: -100px;
+  z-index: 100;
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  border: 2px solid var(--c-focus);
+  border-radius: var(--r-sm);
+  font-weight: var(--fw-semibold);
+}
+
+.clp-skip-link:focus {
+  top: var(--sp-2);
+}
+
+.tw-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clp-muted {
+  color: var(--c-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}

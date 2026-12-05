@@ -57,7 +57,6 @@ export function Curriculum({
   const label = unit ? 'bài học' : course ? 'chương' : 'khóa học';
   return (
     <section>
-      <p className="tw-eyebrow">Thư viện giảng dạy</p>
       <h1>{unit?.title || course?.title || 'Khóa học & bài học'}</h1>
       <p className="clp-muted">
         Tổ chức nội dung theo khóa học → chương → bài học. Soạn nội dung, xem trước và xuất bản

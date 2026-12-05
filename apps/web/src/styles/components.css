@@ -1,0 +1,687 @@
+/* UI-TASTE-01 shared components: one button pair, one field, one card, one notice,
+ * one empty state, one loading state, one table/list, one badge, one stat tile. */
+
+/* ---------- Buttons ---------- */
+.clp-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+  min-width: var(--control-h);
+  padding: 10px var(--sp-5);
+  border: 1px solid var(--c-accent);
+  border-radius: var(--r-sm);
+  background: var(--c-accent);
+  color: var(--c-on-accent);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-semibold);
+  line-height: 1.3;
+  text-align: center;
+  text-decoration: none;
+  box-shadow: none;
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease),
+    color var(--dur) var(--ease),
+    transform var(--dur) var(--ease);
+}
+.clp-button:hover:enabled {
+  background: var(--c-accent-hover);
+  border-color: var(--c-accent-hover);
+}
+.clp-button:active:enabled {
+  background: var(--c-accent-press);
+  border-color: var(--c-accent-press);
+  transform: translateY(1px);
+}
+.clp-button:disabled {
+  opacity: 0.55;
+}
+.clp-button--secondary {
+  background: var(--c-surface);
+  color: var(--c-accent);
+  border-color: var(--c-line-strong);
+}
+.clp-button--secondary:hover:enabled {
+  background: var(--c-accent-soft);
+  border-color: var(--c-accent);
+  color: var(--c-accent-hover);
+}
+.clp-button--secondary:active:enabled {
+  background: var(--c-accent-soft);
+  border-color: var(--c-accent-press);
+  color: var(--c-accent-press);
+}
+.clp-button[aria-pressed='true'] {
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  color: var(--c-on-accent);
+}
+.clp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  margin-top: var(--sp-4);
+}
+
+/* ---------- Fields ---------- */
+.clp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-block: var(--sp-4);
+}
+.clp-field label,
+.clp-field > span:first-child {
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+}
+.clp-input,
+main select,
+main textarea,
+.dict-page input:not([type='checkbox']):not([type='radio']),
+.fc-typed-form input {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-h);
+  padding: 10px var(--sp-3);
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  transition: border-color var(--dur) var(--ease);
+}
+.clp-input:hover,
+main select:hover,
+main textarea:hover {
+  border-color: var(--c-ink);
+}
+.clp-input[aria-invalid='true'],
+input[aria-invalid='true'],
+select[aria-invalid='true'],
+textarea[aria-invalid='true'] {
+  border-color: var(--c-danger);
+  box-shadow: inset 0 0 0 1px var(--c-danger);
+}
+.clp-input::placeholder,
+.dict-page input::placeholder {
+  color: var(--c-muted);
+  opacity: 1;
+}
+.clp-options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  border: 0;
+  padding: 0;
+  margin: var(--sp-3) 0 0;
+}
+.clp-option {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--control-h);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  font-weight: var(--fw-regular);
+  cursor: pointer;
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+.clp-option:hover {
+  border-color: var(--c-ink);
+}
+.clp-option:has(input:checked) {
+  background: var(--c-accent-soft);
+  border-color: var(--c-accent);
+}
+.clp-prompt {
+  font-size: var(--fs-xl);
+  font-weight: var(--fw-semibold);
+  margin: var(--sp-2) 0;
+}
+
+/* ---------- Cards and panels ---------- */
+.clp-card,
+.tw-panel,
+.lesson-block,
+.dict-entry,
+.fc-summary,
+.fc-dashboard-entry,
+.ink-dashboard-next,
+.tw-start,
+.dict-import,
+.fc-typed-feedback,
+.learning-tools-notice {
+  background: var(--c-surface);
+  border: var(--line);
+  border-radius: var(--r-md);
+  padding: var(--sp-5);
+  margin-block: var(--sp-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.clp-card > :first-child,
+.tw-panel > :first-child,
+.lesson-block > :first-child,
+.dict-entry > :first-child {
+  margin-top: 0;
+}
+.clp-card > :last-child,
+.tw-panel > :last-child,
+.lesson-block > :last-child,
+.dict-entry > :last-child {
+  margin-bottom: 0;
+}
+
+/* Linked cards lift 2px on hover. */
+.tw-class-card,
+.dict-category,
+.tw-steps button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  width: 100%;
+  padding: var(--sp-5);
+  border: var(--line);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  text-align: left;
+  overflow-wrap: anywhere;
+  transition:
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+.tw-class-card:hover:enabled,
+.dict-category:hover:enabled,
+.tw-steps button:hover:enabled {
+  transform: translateY(-2px);
+  border-color: var(--c-line-strong);
+  box-shadow: var(--shadow-2);
+}
+.tw-class-card:active:enabled,
+.dict-category:active:enabled,
+.tw-steps button:active:enabled {
+  transform: translateY(0);
+  box-shadow: none;
+}
+
+/* ---------- Labels and badges ---------- */
+.ink-eyebrow,
+.tw-eyebrow {
+  display: block;
+  margin: 0 0 var(--sp-1);
+  color: var(--c-muted);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  letter-spacing: normal;
+  text-transform: none;
+  line-height: 1.5;
+}
+.clp-badge,
+.tw-tag,
+.curriculum-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--c-surface-2);
+  color: var(--c-ink);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.clp-badge--due {
+  background: var(--c-danger-soft);
+  color: var(--c-danger);
+}
+.clp-status {
+  font-weight: var(--fw-bold);
+}
+.clp-status--ok {
+  color: var(--c-success);
+}
+.clp-status--bad {
+  color: var(--c-danger);
+}
+
+/* ---------- Notices ---------- */
+.clp-error,
+p[role='alert'],
+.tw-notice,
+.fc-notice,
+.ink-resume-notice {
+  margin-block: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  overflow-wrap: anywhere;
+}
+.clp-error,
+p[role='alert'] {
+  background: var(--c-danger-soft);
+  border-color: color-mix(in srgb, var(--c-danger) 35%, transparent);
+  color: var(--c-danger);
+}
+.clp-error > p {
+  margin: 0 0 var(--sp-3);
+}
+.clp-error > :last-child {
+  margin-bottom: 0;
+}
+.tw-notice,
+.fc-notice {
+  background: var(--c-info-soft);
+  border-color: color-mix(in srgb, var(--c-info) 30%, transparent);
+  color: var(--c-ink);
+}
+.ink-resume-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  background: var(--c-warning-soft);
+  border-color: color-mix(in srgb, var(--c-warning) 30%, transparent);
+  color: var(--c-ink);
+}
+.ink-resume-notice p {
+  margin: var(--sp-1) 0 0;
+}
+.ink-resume-notice .clp-button {
+  flex-shrink: 0;
+}
+.learning-tools-notice {
+  padding-block: var(--sp-2);
+}
+
+/* ---------- Empty and loading ---------- */
+.tw-empty {
+  margin-block: var(--sp-4);
+  padding: var(--sp-6) var(--sp-5);
+  border: 1px dashed var(--c-line-strong);
+  border-radius: var(--r-md);
+  background: var(--c-surface-2);
+  color: var(--c-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.clp-loading {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 96px;
+  margin-block: var(--sp-4);
+  padding: var(--sp-5);
+  border-radius: var(--r-md);
+  background: var(--c-surface-2);
+  color: var(--c-muted);
+}
+.clp-loading::before {
+  content: '';
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--c-line-strong);
+  border-top-color: var(--c-accent);
+  border-radius: 50%;
+  animation: clp-spin 0.8s linear infinite;
+}
+@keyframes clp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Stat tiles ---------- */
+.tw-stats,
+.ink-dashboard-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: var(--sp-3);
+  margin: var(--sp-5) 0 var(--sp-4);
+  padding: 0;
+}
+.tw-stats > div,
+.ink-dashboard-metrics > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border: var(--line);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+}
+.tw-stats span,
+.ink-dashboard-metrics dt {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.tw-stats strong,
+.ink-dashboard-metrics dd {
+  margin: var(--sp-2) 0 0;
+  margin-top: auto;
+  padding-top: var(--sp-2);
+  color: var(--c-ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-stat);
+  font-weight: var(--fw-bold);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.tw-stats .ink-nav-icon {
+  margin-bottom: var(--sp-3);
+}
+
+/* ---------- Tables and lists ---------- */
+.tw-table-wrap {
+  position: relative;
+  overflow-x: auto;
+  border: var(--line);
+  border-radius: var(--r-md);
+  background: var(--c-surface);
+}
+.tw-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: var(--fs-md);
+}
+.tw-table th {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: var(--line);
+  background: var(--c-surface-2);
+  color: var(--c-muted);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.tw-table td {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: var(--line);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.tw-table tr:last-child td {
+  border-bottom: 0;
+}
+.tw-table small,
+.tw-rows small,
+.ink-dashboard-history small {
+  display: block;
+  margin-top: var(--sp-1);
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+.tw-rows,
+.ink-dashboard-history,
+.clp-list {
+  list-style: none;
+  padding: 0;
+  margin: var(--sp-3) 0 var(--sp-4);
+}
+.tw-rows li,
+.ink-dashboard-history li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-bottom: var(--line);
+  overflow-wrap: anywhere;
+}
+.tw-rows li:last-child,
+.ink-dashboard-history li:last-child {
+  border-bottom: 0;
+}
+.clp-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.clp-list li {
+  padding: var(--sp-3) var(--sp-4);
+  border: var(--line);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+}
+.tw-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  min-width: 0;
+}
+.tw-columns > * {
+  min-width: 0;
+}
+.tw-fine {
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+.tw-fieldset {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+/* ---------- Breadcrumb and pagination ---------- */
+.tw-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+  color: var(--c-muted);
+  font-size: var(--fs-sm);
+}
+.tw-breadcrumb button {
+  min-height: var(--control-h);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--c-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tw-breadcrumb button:hover {
+  color: var(--c-accent-hover);
+  text-decoration-thickness: 2px;
+}
+.dict-pagination {
+  justify-content: center;
+  margin-top: var(--sp-5);
+}
+.dict-pagination > span {
+  min-width: 80px;
+  color: var(--c-muted);
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .clp-card,
+  .tw-panel,
+  .lesson-block,
+  .dict-entry,
+  .fc-summary,
+  .fc-dashboard-entry,
+  .ink-dashboard-next,
+  .tw-start,
+  .dict-import,
+  .fc-typed-feedback {
+    padding: var(--sp-4);
+  }
+  .clp-actions > .clp-button {
+    flex: 1 1 auto;
+  }
+  .ink-resume-notice,
+  .ink-dashboard-history li,
+  .tw-rows li {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .tw-columns {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .tw-table {
+    min-width: 480px;
+  }
+}
+
+/* ---------- Student dashboard and exercise helpers ---------- */
+.ink-dashboard-class-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin: var(--sp-4) 0;
+}
+.ink-dashboard-class-summary strong {
+  margin-right: var(--sp-1);
+  font-size: var(--fs-2xl);
+  font-variant-numeric: tabular-nums;
+}
+.ink-dashboard-next h3 {
+  margin: var(--sp-1) 0 var(--sp-2);
+  font-size: var(--fs-xl);
+}
+.ink-dashboard-progress {
+  margin-top: var(--sp-6);
+}
+.ink-exercise-navigation {
+  margin-bottom: var(--sp-5);
+  padding-bottom: var(--sp-4);
+  border-bottom: var(--line);
+}
+.ink-exercise-navigation p {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-sm);
+}
+.clp-button.ink-student-return {
+  justify-content: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4) var(--sp-2) var(--sp-2);
+  border-color: var(--c-line-strong);
+  background: var(--c-surface);
+  color: var(--c-ink);
+  text-align: left;
+}
+.clp-button.ink-student-return:hover:enabled {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+.ink-student-return > span > span {
+  display: block;
+  color: var(--c-muted);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-regular);
+}
+
+/* ---------- Vertical rhythm inside page content ---------- */
+:where(main section, main article, main div, main form) > :where(* + h2) {
+  margin-top: var(--sp-6);
+}
+:where(main section, main article, main div, main form) > :where(* + h3) {
+  margin-top: var(--sp-5);
+}
+details.clp-card,
+details.tw-panel,
+details.dict-import {
+  padding-block: var(--sp-2);
+}
+details[open].clp-card,
+details[open].tw-panel,
+details[open].dict-import {
+  padding-bottom: var(--sp-5);
+}
+.dict-filters {
+  margin-bottom: var(--sp-4);
+}
+
+@media (max-width: 640px) {
+  .tw-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-2);
+  }
+  .tw-stats > div {
+    padding: var(--sp-3) var(--sp-4);
+  }
+  .tw-stats .ink-nav-icon {
+    margin-bottom: var(--sp-2);
+  }
+  .tw-stats strong {
+    font-size: var(--fs-2xl);
+  }
+  .ink-dashboard-metrics {
+    grid-template-columns: 1fr;
+    gap: 0;
+    border: var(--line);
+    border-radius: var(--r-md);
+    background: var(--c-surface);
+  }
+  .ink-dashboard-metrics > div {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-4);
+    padding: var(--sp-3) var(--sp-4);
+    border: 0;
+    border-bottom: var(--line);
+    border-radius: 0;
+    background: transparent;
+  }
+  .ink-dashboard-metrics > div:last-child {
+    border-bottom: 0;
+  }
+  .ink-dashboard-metrics dd {
+    margin: 0;
+    padding: 0;
+    font-size: var(--fs-2xl);
+  }
+}
+
+/* Unclassed buttons inside content take the secondary look at the lowest specificity,
+ * so contextual rules (breadcrumb, step cards) still win. */
+:where(main) button:where(:not([class])) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--control-h);
+  min-width: var(--control-h);
+  padding: 8px var(--sp-4);
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
+  color: var(--c-accent);
+  font-weight: var(--fw-semibold);
+  transition:
+    background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+:where(main) button:where(:not([class])):hover:enabled {
+  border-color: var(--c-accent);
+  background: var(--c-accent-soft);
+}
+:where(main) button:where(:not([class])):disabled {
+  opacity: 0.55;
+}

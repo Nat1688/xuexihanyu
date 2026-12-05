@@ -85,7 +85,6 @@ export function LoginScreen({ onAuthenticated }: LoginScreenProps) {
       <CulturalWelcome />
       <div className="cultural-auth">
         <WorkspaceBrand />
-        <p className="ink-eyebrow">Mỗi ngày, hiểu thêm một chút</p>
         <h2 id="login-heading">{registering ? 'Đăng ký học sinh' : ui.login.title}</h2>
         <p className="clp-muted">
           {registering
