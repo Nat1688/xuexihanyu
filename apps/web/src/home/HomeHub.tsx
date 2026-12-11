@@ -70,7 +70,7 @@ export function HomeHub({
             课
           </span>
           <h2>Giáo trình Hán ngữ</h2>
-          <p>76 bài, 668 từ vựng từ quyển 1 đến quyển 6. Lật thẻ, học, kiểm tra và ghép thẻ.</p>
+          <p>76 bài, 708 từ vựng từ quyển 1 đến quyển 6. Lật thẻ, học, kiểm tra và ghép thẻ.</p>
           <a className="clp-button home-hub-action" href={HAN_NGU_URL}>
             Vào học
           </a>
