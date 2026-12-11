@@ -14,7 +14,9 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 
 const root = path.resolve(__dirname, '../../..');
+// HANNGU-01: `/` is the public home; the sign-in link opens the login form or the workspace.
 const origin = process.env.UITASTE_ORIGIN || 'http://127.0.0.1:5198';
+const loginUrl = origin + '/#dang-nhap';
 const host = new URL(origin).hostname;
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(host))
   throw new Error('UI-TASTE-01 harness runs only against a loopback stack');
@@ -43,9 +45,9 @@ async function login(page, who) {
   const saved = sessions.get(who);
   if (saved) {
     await page.context().addCookies(saved);
-    await page.goto(origin);
+    await page.goto(loginUrl);
   } else {
-    await page.goto(origin);
+    await page.goto(loginUrl);
     await page.getByLabel('Tên đăng nhập', { exact: true }).fill(`${who}@example.invalid`);
     await page.getByLabel('Mật khẩu', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
@@ -108,7 +110,7 @@ const contrastOf = (page, selector) =>
     await step('one token set: --c-accent defined, legacy theme variables gone', async () => {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await ctx.newPage();
-      await page.goto(origin);
+      await page.goto(loginUrl);
       await page.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
       const vars = await page.evaluate(() => {
         const s = getComputedStyle(document.documentElement);
@@ -128,7 +130,7 @@ const contrastOf = (page, selector) =>
       for (const width of widths) {
         const ctx = await browser.newContext({ viewport: { width, height: 900 }, locale: 'vi-VN' });
         const page = await ctx.newPage();
-        await page.goto(origin);
+        await page.goto(loginUrl);
         await page.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
         await pause(300);
         assert.ok((await overflow(page)) <= 0, `login overflows at ${width}px`);
@@ -139,7 +141,7 @@ const contrastOf = (page, selector) =>
       }
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await ctx.newPage();
-      await page.goto(origin);
+      await page.goto(loginUrl);
       await page.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
       for (const sel of ['body', 'h2', 'label', '.clp-button']) {
         const ratio = await contrastOf(page, sel);
@@ -151,7 +153,7 @@ const contrastOf = (page, selector) =>
     await step('keyboard focus is visible (3px ring) and the skip link appears', async () => {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
       const page = await ctx.newPage();
-      await page.goto(origin);
+      await page.goto(loginUrl);
       await page.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
       await page.keyboard.press('Tab');
       const skip = await page.evaluate(() => {

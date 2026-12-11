@@ -5,7 +5,9 @@ const path = require('node:path');
 const cp = require('node:child_process');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../../..');
+// HANNGU-01: `/` is the public home; the sign-in link opens the login form or the workspace.
 const origin = 'http://127.0.0.1:5201';
+const loginUrl = origin + '/#dang-nhap';
 const out = path.join(root, '.core-demo', 'ui03-' + Date.now());
 fs.mkdirSync(out, { recursive: true });
 let vite, browser, page;
@@ -154,7 +156,7 @@ async function step(name, action) {
     );
   }
   await step('Vietnamese login with English browser and dark OS, keyboard focus', async () => {
-    await page.goto(origin);
+    await page.goto(loginUrl);
     await page.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
     assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
     assert.equal(

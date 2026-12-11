@@ -174,7 +174,7 @@ async function step(name, run) {
   await step(
     'empty dashboard guides five actions without seven zero cards or duplicate brand',
     async () => {
-      await page.goto(origin);
+      await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
       await page.getByRole('heading', { name: 'Không gian giảng dạy', exact: true }).waitFor();
       await page.locator('.tw-steps button').first().waitFor();
       assert.equal(await page.locator('.tw-steps button').count(), 5);

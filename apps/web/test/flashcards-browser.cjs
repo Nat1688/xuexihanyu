@@ -259,7 +259,7 @@ async function step(name, action) {
   await step(
     'dashboard and sidebar expose flashcards; only approved published-course choices',
     async () => {
-      await page.goto(origin);
+      await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
       await page.getByRole('heading', { name: 'Tổng quan học tập', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Mở flashcard ôn tập', exact: true }).click();
       await setup();

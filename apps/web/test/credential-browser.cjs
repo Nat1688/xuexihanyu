@@ -140,7 +140,7 @@ async function main() {
       },
     });
   });
-  await page.goto(origin);
+  await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
   await page.locator('#login-password').waitFor();
   const noReflection = async () =>
     assert.ok(

@@ -211,7 +211,7 @@ async function capture(page, name) {
     page.on('request', (request) => {
       if (!request.url().startsWith(origin + '/')) external.push(new URL(request.url()).origin);
     });
-    await page.goto(origin);
+    await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
     await page
       .getByRole('heading', {
         name:

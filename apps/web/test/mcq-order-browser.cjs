@@ -89,7 +89,7 @@ async function main() {
       }
       throw new Error('Unexpected API path');
     });
-    await page.goto(origin);
+    await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
     const radios = page.getByRole('radio');
     await radios.first().waitFor();
     async function checkOrder() {

@@ -236,7 +236,7 @@ async function main() {
         );
       };
       try {
-        await page.goto(origin);
+        await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
         await run(page, requests, screenshot, () => {
           offline = false;
         });

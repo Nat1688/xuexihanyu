@@ -240,7 +240,7 @@ async function main() {
         throw new Error(`Unexpected test request: ${req.method()} ${p}`);
       });
       try {
-        await page.goto(origin);
+        await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
         await run(page, calls);
         assert.equal(await page.locator('html').getAttribute('lang'), 'vi');
         assert.equal(await page.title(), 'XueXiHanyu — Học tiếng Trung');

@@ -149,7 +149,7 @@ async function step(name, fn) {
   const page = await context.newPage();
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const open = async () => {
-    await page.goto(origin);
+    await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
     await page
       .getByRole('navigation', { name: 'Điều hướng giáo viên' })
       .getByRole('button', { name: 'Khóa học & bài học', exact: true })

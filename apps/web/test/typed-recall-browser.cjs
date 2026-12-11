@@ -149,7 +149,7 @@ async function step(name, run) {
   });
   page = await context.newPage();
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto(origin);
+  await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
   await page.getByRole('heading', { name: 'Tổng quan học tập', exact: true }).waitFor();
   await page
     .getByRole('navigation', { name: 'Điều hướng học viên' })

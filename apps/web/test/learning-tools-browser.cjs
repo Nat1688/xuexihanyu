@@ -86,11 +86,8 @@ async function step(name, fn) {
   });
   await step('public Vietnamese hub; no external provider before explicit selection', async () => {
     await page.goto(origin, { waitUntil: 'domcontentloaded' });
-    await page.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
-    await page
-      .getByLabel('Tên đăng nhập', { exact: true })
-      .fill('unsent-tools-test@example.invalid');
-    await page.getByRole('button', { name: 'Công cụ học tập', exact: true }).click();
+    await page.getByRole('heading', { name: 'Giáo trình Hán ngữ', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Mở công cụ', exact: true }).click();
     await page.getByRole('heading', { name: 'Công cụ học tập', exact: true }).waitFor();
     assert.equal(await page.locator('iframe').count(), 0);
     assert.equal(providerRequests, 0);
@@ -178,13 +175,13 @@ async function step(name, fn) {
       await worksheet.close();
     },
   );
-  await step('closing tools restores original input without submitting login', async () => {
-    await page.getByRole('button', { name: '← Quay lại học tập', exact: true }).click();
-    await page.getByRole('heading', { name: 'Đăng nhập', exact: true }).waitFor();
-    assert.equal(
-      await page.getByLabel('Tên đăng nhập', { exact: true }).inputValue(),
-      'unsent-tools-test@example.invalid',
-    );
+  await step('closing tools returns to the public home', async () => {
+    await page.getByRole('button', { name: '← Trang chủ', exact: true }).click();
+    await page.getByRole('heading', { name: 'Giáo trình Hán ngữ', exact: true }).waitFor();
+    // Focus returns to the visible trigger on the next frame.
+    await page.waitForFunction(() => document.activeElement?.textContent === 'Mở công cụ', null, {
+      timeout: 3000,
+    });
     assert.equal(await page.locator('iframe').count(), 0);
   });
   fs.writeFileSync(

@@ -37,6 +37,15 @@ Quyết định đã chọn:
 - Toàn bộ test web, test deploy (context/packaging/categories-proxy), typecheck, lint, build đạt.
 - Chưa có test chạy nginx thật trên máy phát triển (không có Docker); hành vi 401/200/404/403 của `/han-ngu/media/` được kiểm bằng curl ở bước nghiệm thu sau triển khai (xem `docs/Operations/HANNGU-01-MEDIA-MOUNT.md`).
 
+## Gộp UI-TASTE-01 (11/12/2026)
+
+Web production đang chạy UI-TASTE-01 (`b5f23a6`). Owner chọn gộp vào để giữ giao diện này. Trang chủ, Công cụ, Từ điển dùng token UI-TASTE-01 (không còn khung san hô).
+
+Thay đổi nhìn thấy so với TOOLS-01/UI-TASTE-01:
+- `/` là trang chủ công khai; form đăng nhập ở `/#dang-nhap` (đã đăng nhập thì vào thẳng không gian học tập).
+- Trang đăng nhập không còn nút "Công cụ học tập"; thay bằng "← Trang chủ" (trang chủ có mục Công cụ). Đóng Công cụ mở từ trang chủ trả về trang chủ và focus về nút "Mở công cụ".
+- Test trình duyệt mở `/#dang-nhap` thay cho `/`.
+
 ## Bảo mật
 
 auth_request chỉ chuyển cookie tới `/auth/session` (GET, không body). Mỗi yêu cầu media (kể cả từng đoạn Range khi tua audio hoặc xem PDF) đi qua AuthGuard: đọc phiên và người dùng, cập nhật `lastUsedAt` của phiên (`sessions.touch()`). Đây là tải ghi nhỏ đã chấp nhận cho giai đoạn tạm thời; nếu cần giảm, phải có đặc tả riêng cho một kiểm tra phiên chỉ đọc. API lỗi hoặc quá thời gian thì media trả 500 (đóng an toàn). Đường media không liệt kê thư mục (`autoindex off`), `nosniff`, `Cache-Control: private, no-store`.

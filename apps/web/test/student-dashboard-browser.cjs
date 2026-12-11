@@ -240,7 +240,7 @@ async function step(name, action) {
   await step(
     'dashboard uses actual scoped API counts, explicit unknown completion, recent results; GET only',
     async () => {
-      await page.goto(origin);
+      await page.goto(origin + '/#dang-nhap'); // HANNGU-01: `/` is the public home
       await dashboard();
       await page.getByText('Bài chưa có thống kê', { exact: true }).count();
       const metrics = page.locator('.ink-dashboard-metrics');

@@ -70,7 +70,12 @@ export function HomeHub({
           </span>
           <h2>Công cụ học tập</h2>
           <p>Pinyin Studio luyện phát âm và công cụ tạo giấy tập viết chữ Hán để in.</p>
-          <button type="button" className="clp-button home-hub-action" onClick={onTools}>
+          <button
+            type="button"
+            className="clp-button home-hub-action"
+            data-learning-tools-trigger
+            onClick={onTools}
+          >
             Mở công cụ
           </button>
         </article>

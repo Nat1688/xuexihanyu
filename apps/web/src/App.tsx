@@ -252,6 +252,19 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, [step.view, teacherBusy, exerciseBusy, principal, openHubDictionary]);
   const onHome = step.view === 'home';
+  // The address keeps #khong-gian while signed in past the home page, so a reload
+  // returns to the workspace (the boot step reads it like the sign-in link) without storage.
+  const signedInView = principal !== null && step.view !== 'home' && step.view !== 'boot';
+  const booting = step.view === 'boot';
+  useEffect(() => {
+    // Boot reads the link first; clearing it earlier would lose the workspace on reload.
+    if (booting) return;
+    const { pathname, search, hash } = window.location;
+    if (signedInView && hash !== '#khong-gian')
+      window.history.replaceState(null, '', pathname + search + '#khong-gian');
+    else if (!signedInView && hash === '#khong-gian')
+      window.history.replaceState(null, '', pathname + search);
+  }, [booting, signedInView]);
   const backLabel = onHome ? '← Trang chủ' : undefined;
   const loadingFallback = (
     <p role="status" className="clp-loading">
