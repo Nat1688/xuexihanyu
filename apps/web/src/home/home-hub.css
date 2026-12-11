@@ -106,6 +106,24 @@ a.home-hub-action:active {
   background: var(--c-accent-press);
   border-color: var(--c-accent-press);
 }
+/* HUB-ONLY-01: extra dictionary entries sit above the card-wide link so they stay clickable. */
+.home-hub-card.clp-card:has(.home-hub-more) {
+  grid-template-rows: auto auto 1fr auto auto;
+}
+.home-hub-more {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.home-hub-more .clp-button {
+  margin-top: 0;
+}
+.home-hub-alert {
+  margin: 0 0 var(--sp-4);
+  color: var(--c-danger, #b3261e);
+}
 .home-hub .cultural-landmarks {
   margin-top: var(--sp-6);
 }

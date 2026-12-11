@@ -5,15 +5,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { HAN_NGU_URL, HomeHub } from '../src/home/HomeHub';
 
 const noop = () => {};
-const hub = (signedIn: boolean, workspaceLabel: string | null = null) =>
+const hub = (signedIn: boolean, isAdmin = false) =>
   renderToStaticMarkup(
     <HomeHub
       signedIn={signedIn}
-      workspaceLabel={workspaceLabel}
+      isAdmin={isAdmin}
       onTools={noop}
       onDictionary={noop}
       onLogin={noop}
-      onWorkspace={noop}
+      onLogout={noop}
     />,
   );
 
@@ -29,12 +29,36 @@ describe('HANNGU-01 home hub', () => {
     expect(html).not.toMatch(/Lớp học|giáo viên/);
   });
 
-  it('offers the existing workspace to signed-in accounts without listing it as a section', () => {
-    const html = hub(true, 'Lớp học của tôi');
+  it('HUB-ONLY-01: signed-in accounts get only the three sections, specialties and sign-out', () => {
+    const html = hub(true);
     expect(html.match(/<h2>/g)).toHaveLength(3);
-    expect(html).toContain('>Lớp học của tôi</button>');
     expect(html).toContain('>Tra từ<');
+    expect(html).toContain('>Tiếng Trung chuyên ngành</button>');
+    expect(html).toContain('>Đăng xuất</button>');
     expect(html).not.toContain('>Đăng nhập</button>');
+    expect(html).not.toContain('Quản lý từ điển');
+    expect(html).not.toMatch(/Lớp học|giáo viên|Không gian|Hôm nay/);
+  });
+
+  it('HUB-ONLY-01: only admins are offered dictionary management', () => {
+    const html = hub(true, true);
+    expect(html.match(/<h2>/g)).toHaveLength(3);
+    expect(html).toContain('>Quản lý từ điển</button>');
+    expect(html).not.toMatch(/Lớp học|giáo viên|Không gian|Hôm nay/);
+  });
+
+  it('HUB-ONLY-01: the app root no longer mounts the retired workspaces', () => {
+    const app = readFileSync(join(__dirname, '../src/App.tsx'), 'utf8');
+    for (const retired of [
+      'TeacherWorkspace',
+      'StudentWorkspace',
+      'TodayScreen',
+      'ExerciseScreen',
+      'ResultScreen',
+      'LessonReader',
+      'PreviewEntry',
+    ])
+      expect(app).not.toContain(retired);
   });
 });
 
@@ -52,6 +76,7 @@ describe('HANNGU-01 static Hán ngữ page', () => {
     expect(page).toContain("fetch('/api/auth/session'");
     expect(page).toContain('href="/#tu-dien"');
     expect(page).toContain('href="/#cong-cu"');
+    expect(page).not.toContain('Không gian học tập');
   });
 
   it('embeds all 76 lessons and 516 words with no duplicate meaning inside a lesson', () => {

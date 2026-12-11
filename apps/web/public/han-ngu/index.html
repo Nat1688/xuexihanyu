@@ -916,7 +916,7 @@ function render(){
 window.addEventListener('hashchange',render);
 if(SITE){
   fetch('/api/auth/session',{credentials:'same-origin',cache:'no-store'})
-    .then(r=>{mediaOK=r.ok;if(r.ok)document.querySelectorAll('.site-login').forEach(a=>{a.textContent='Không gian học tập';a.setAttribute('href','/#khong-gian');})})
+    .then(r=>{mediaOK=r.ok;if(r.ok)document.querySelectorAll('.site-login').forEach(a=>{a.textContent='Trang chủ';a.setAttribute('href','/');})})
     .catch(()=>{}).finally(render);
 }else render();
 </script>

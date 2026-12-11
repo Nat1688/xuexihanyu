@@ -1,7 +1,9 @@
 /**
- * HANNGU-01: temporary public home with three sections. Presentation and
- * navigation only; every protected call stays server-authorised.
+ * HANNGU-01: public home with three sections. HUB-ONLY-01 (Owner 2026-12-11): it is
+ * also the only signed-in page; admins additionally reach dictionary management.
+ * Presentation and navigation only; every protected call stays server-authorised.
  */
+import type { DictionaryMode } from '../dictionary/Dictionary';
 import { WorkspaceBrand } from '../WorkspaceBrand';
 import './home-hub.css';
 
@@ -9,41 +11,50 @@ export const HAN_NGU_URL = '/han-ngu/';
 
 export interface HomeHubProps {
   signedIn: boolean;
-  workspaceLabel: string | null;
+  /** Shows "Quản lý từ điển"; the server still authorises every admin call. */
+  isAdmin?: boolean;
+  logoutBusy?: boolean;
+  logoutError?: string | null;
   onTools: () => void;
-  onDictionary: () => void;
+  onDictionary: (mode?: DictionaryMode) => void;
   onLogin: () => void;
-  onWorkspace: () => void;
+  onLogout?: () => void;
 }
 
 export function HomeHub({
   signedIn,
-  workspaceLabel,
+  isAdmin = false,
+  logoutBusy = false,
+  logoutError = null,
   onTools,
   onDictionary,
   onLogin,
-  onWorkspace,
+  onLogout,
 }: HomeHubProps) {
   return (
     <section className="home-hub" aria-labelledby="home-hub-title">
       <div className="home-hub-bar">
         <WorkspaceBrand />
         {signedIn ? (
-          workspaceLabel ? (
-            <button
-              type="button"
-              className="clp-button clp-button--secondary"
-              onClick={onWorkspace}
-            >
-              {workspaceLabel}
-            </button>
-          ) : null
+          <button
+            type="button"
+            className="clp-button clp-button--secondary"
+            disabled={logoutBusy}
+            onClick={onLogout}
+          >
+            Đăng xuất
+          </button>
         ) : (
           <button type="button" className="clp-button clp-button--secondary" onClick={onLogin}>
             Đăng nhập
           </button>
         )}
       </div>
+      {logoutError ? (
+        <p role="alert" className="home-hub-alert">
+          {logoutError}
+        </p>
+      ) : null}
       <div className="home-hub-hero">
         <h1 id="home-hub-title" className="cultural-title">
           HỌC TIẾNG TRUNG
@@ -85,9 +96,34 @@ export function HomeHub({
           </span>
           <h2>Từ điển</h2>
           <p>Tra theo chữ Hán, Pinyin, tiếng Việt hoặc tiếng Anh, kèm tiếng Trung chuyên ngành.</p>
-          <button type="button" className="clp-button home-hub-action" onClick={onDictionary}>
+          <button
+            type="button"
+            className="clp-button home-hub-action"
+            data-dictionary-trigger
+            onClick={() => onDictionary('reference')}
+          >
             {signedIn ? 'Tra từ' : 'Đăng nhập để tra từ'}
           </button>
+          {signedIn ? (
+            <span className="home-hub-more">
+              <button
+                type="button"
+                className="clp-button clp-button--secondary"
+                onClick={() => onDictionary('specialties')}
+              >
+                Tiếng Trung chuyên ngành
+              </button>
+              {isAdmin ? (
+                <button
+                  type="button"
+                  className="clp-button clp-button--secondary"
+                  onClick={() => onDictionary('admin')}
+                >
+                  Quản lý từ điển
+                </button>
+              ) : null}
+            </span>
+          ) : null}
         </article>
       </div>
       <div className="cultural-landmarks" aria-hidden="true" />
