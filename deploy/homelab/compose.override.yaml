@@ -35,5 +35,8 @@ services:
     platform: linux/amd64
     ports: !override
       - "127.0.0.1:8083:8080"
+    # HANNGU-01: textbook audio/PDF, read-only, served only behind nginx auth_request
+    volumes:
+      - /home/nam/apps/xuexihanyu-media/han-ngu:/srv/han-ngu-media:ro
     mem_limit: 128m
     restart: unless-stopped

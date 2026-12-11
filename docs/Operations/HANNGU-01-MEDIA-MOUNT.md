@@ -38,3 +38,10 @@ Hai file phải đổi cùng lúc: nếu server có volume mà bản trong repo 
 ## Gỡ
 
 Xóa dòng volume, áp dụng lại cho `web`. Tệp trên đĩa giữ nguyên hoặc xóa tùy Owner.
+
+## Đã thực hiện (11/12/2026, Owner cho phép)
+
+- Chép 102 tệp (91 MP3, 11 PDF, 887 MB) vào `/home/nam/apps/xuexihanyu-media/han-ngu/`; SHA-256 từng tệp khớp với nguồn. Thư mục 755, tệp 644.
+- Sao lưu file override server thành `compose.override.yaml.bak-hanngu-20261211`, rồi thay bằng bản trong repo (SHA-256 `d12b080b…`, giống hệt). `docker compose config` trước/sau chỉ khác `services.web.volumes`.
+- Tạo lại riêng `web` bằng chuỗi `-f` từ label container (`up -d --no-deps --no-build --pull never web`): healthy, cùng image, db/api không đổi; mount `ro`, user `nginx` đọc được, ghi bị từ chối.
+- Ẩn danh: `/han-ngu/media/*` (kể cả thư mục và `%2e%2e`) trả 401.
