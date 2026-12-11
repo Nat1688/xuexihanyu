@@ -415,6 +415,9 @@ export function Dictionary({
               {detail.verification === 'VERIFIED' ? 'Đã hiệu đính' : 'Chưa hiệu đính'}
             </span>
           )}
+          {!internal && detail.verification !== 'VERIFIED' && (
+            <span className="clp-badge">Chưa hiệu đính</span>
+          )}
           {senses(detail)}
           {detail.nextSenseCursor && (
             <button
@@ -601,7 +604,7 @@ export function Dictionary({
                 <p className="tw-empty">
                   {term || category || type
                     ? 'Không tìm thấy kết quả. Hãy thử từ khóa ngắn hơn hoặc xóa bộ lọc.'
-                    : 'Chưa có mục từ đã được duyệt để hiển thị.'}
+                    : 'Chưa có mục từ nào để hiển thị.'}
                 </p>
               )}
               <div className="dict-results" aria-busy={loading}>
@@ -614,6 +617,9 @@ export function Dictionary({
                       <span className="clp-badge">
                         {publicationLabels[entry.publication || 'INTERNAL']}
                       </span>
+                    )}
+                    {!internal && entry.verification !== 'VERIFIED' && (
+                      <span className="clp-badge">Chưa hiệu đính</span>
                     )}
                     {senses(entry)}
                     {(entry.senseCount || 0) > entry.senses.length && (

@@ -31,6 +31,20 @@ describe('DICT07 Vietnamese group publication presentation', () => {
     expect(html).toContain('Vui lòng giữ trang mở');
     expect(html).not.toContain('Xuất bản toàn bộ nhóm</button>');
   });
+  it('DICT-OPEN-01 explains that signed-in users already see every entry', () => {
+    const html = renderToStaticMarkup(
+      <PublicationPanel
+        categories={[]}
+        busy={false}
+        setBusy={noop}
+        onChanged={noop}
+        onError={noop}
+      />,
+    );
+    expect(html).toContain('Mọi người đã đăng nhập đều tra cứu được toàn bộ từ điển');
+    expect(html).toContain('gỡ xuất bản không ẩn mục');
+    expect(html).toContain('chặn nguồn đó');
+  });
   it('explains unavailable publication without reflecting backend exceptions', () => {
     expect(
       dictionaryError(new ApiError(409, 'DICTIONARY_PUBLICATION_BLOCKED', 'SQL secret')),

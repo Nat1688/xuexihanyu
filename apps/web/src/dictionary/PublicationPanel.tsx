@@ -91,7 +91,7 @@ export function PublicationPanel({
   }
   async function rights(
     source: PublicationPreview['sources'][number],
-    value: 'CONFIRMED' | 'UNKNOWN',
+    value: 'CONFIRMED' | 'UNKNOWN' | 'DENIED',
   ) {
     await dictionaryClient.sourceRights(source.publicId, {
       expectedRevision: source.revision,
@@ -105,15 +105,18 @@ export function PublicationPanel({
       setNotice(
         value === 'CONFIRMED'
           ? 'Đã lưu căn cứ quyền nguồn. Hãy kiểm tra lại phạm vi trước khi xuất bản.'
-          : 'Đã thu hồi xác nhận nguồn. Các mục liên quan không còn được phục vụ cho người học.',
+          : value === 'DENIED'
+            ? 'Đã chặn nguồn. Các mục từ dùng nguồn này không còn hiển thị cho người đã đăng nhập.'
+            : 'Đã chuyển nguồn về "Chưa xác nhận quyền". Các mục liên quan vẫn hiển thị cho người đã đăng nhập, kèm nhãn "Chưa hiệu đính" nếu chưa hiệu đính.',
       );
   }
   return (
     <details className="dict-import dict-publication">
       <summary>Xuất bản theo nhóm chuyên ngành</summary>
       <p>
-        Chọn nhóm để đưa nội dung đã rà soát vào Từ điển và Tiếng Trung chuyên ngành của học viên,
-        giảng viên và quản trị viên.
+        Mọi người đã đăng nhập đều tra cứu được toàn bộ từ điển, kể cả mục chưa hiệu đính (có nhãn
+        &quot;Chưa hiệu đính&quot;). Xuất bản nhóm đánh dấu nội dung đã rà soát; gỡ xuất bản không
+        ẩn mục từ. Muốn ẩn nội dung của một nguồn, hãy chặn nguồn đó.
       </p>
       <fieldset disabled={busy}>
         <label>
@@ -205,13 +208,22 @@ export function PublicationPanel({
                 >
                   Xác nhận quyền sử dụng nguồn
                 </button>
-                {source.rights === 'CONFIRMED' && (
+                {source.rights !== 'UNKNOWN' && (
                   <button
                     className="clp-button clp-button--secondary"
                     disabled={(proofs[source.publicId] || '').trim().length < 20}
                     onClick={() => void run(() => rights(source, 'UNKNOWN'))}
                   >
-                    Thu hồi xác nhận quyền nguồn
+                    {source.rights === 'DENIED' ? 'Bỏ chặn nguồn' : 'Thu hồi xác nhận quyền nguồn'}
+                  </button>
+                )}
+                {source.rights !== 'DENIED' && (
+                  <button
+                    className="clp-button clp-button--secondary"
+                    disabled={(proofs[source.publicId] || '').trim().length < 20}
+                    onClick={() => void run(() => rights(source, 'DENIED'))}
+                  >
+                    Chặn nguồn (ẩn khỏi người học)
                   </button>
                 )}
               </details>

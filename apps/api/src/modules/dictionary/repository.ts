@@ -384,9 +384,12 @@ export class DictionaryRepository {
   private visibility(internal: boolean): Prisma.Sql {
     return internal
       ? Prisma.sql`TRUE`
-      : Prisma.sql`e.publication='PUBLISHED' AND e.verification='VERIFIED'
+      : // DICT-OPEN-01 (Owner decision 2026-12-11): signed-in learners see every
+        // published or internal entry, verified or not. DRAFT/ARCHIVED stay hidden,
+        // and a source the Owner marked DENIED still withdraws its entries.
+        Prisma.sql`e.publication IN ('PUBLISHED','INTERNAL')
       AND EXISTS (SELECT 1 FROM dictionary_senses s JOIN dictionary_sense_origins o ON o.sense_id=s.id WHERE s.entry_id=e.id)
-      AND NOT EXISTS (SELECT 1 FROM dictionary_senses s JOIN dictionary_sense_origins o ON o.sense_id=s.id JOIN dictionary_source_categories sc ON sc.id=o.source_category_id JOIN dictionary_sources ds ON ds.id=sc.source_id WHERE s.entry_id=e.id AND ds.rights<>'CONFIRMED')
+      AND NOT EXISTS (SELECT 1 FROM dictionary_senses s JOIN dictionary_sense_origins o ON o.sense_id=s.id JOIN dictionary_source_categories sc ON sc.id=o.source_category_id JOIN dictionary_sources ds ON ds.id=sc.source_id WHERE s.entry_id=e.id AND ds.rights='DENIED')
       AND EXISTS (SELECT 1 FROM dictionary_entry_categories ec JOIN active_categories ac ON ac.id=ec.category_id WHERE ec.entry_id=e.id)`;
   }
   private activeCategories(): Prisma.Sql {
