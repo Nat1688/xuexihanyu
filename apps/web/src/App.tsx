@@ -1,6 +1,7 @@
 import { Dictionary, type DictionaryMode } from './dictionary/Dictionary';
 import { StudentReturn } from './StudentReturn';
 import { LearningTools } from './learning-tools/LearningTools';
+import { HomeHub } from './home/HomeHub';
 /**
  * CLP SPA root (CP-00 skeleton + CP-05 student MVP).
  *
@@ -35,6 +36,7 @@ import { StudentWorkspace } from './classrooms/StudentWorkspace';
 
 type Step =
   | { view: 'boot' }
+  | { view: 'home' }
   | { view: 'login' }
   | { view: 'today' }
   | { view: 'student' }
@@ -44,8 +46,40 @@ type Step =
   | { view: 'exercise'; sessionId: string }
   | { view: 'result'; result: ResultView };
 
+/** HANNGU-01: links from the static Hán ngữ page into the SPA. */
+type HomeLink = 'login' | 'tools' | 'dictionary';
+function readHomeLink(): HomeLink | null {
+  const hash = window.location.hash;
+  const link: HomeLink | null =
+    hash === '#dang-nhap' || hash === '#khong-gian'
+      ? 'login'
+      : hash === '#cong-cu'
+        ? 'tools'
+        : hash === '#tu-dien'
+          ? 'dictionary'
+          : null;
+  if (link)
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  return link;
+}
+const HAN_NGU_RETURN = 'clp.hanngu.return';
+/** Same-origin return into the static Hán ngữ page only; anything else is dropped. */
+function takeHanNguReturn(): string | null {
+  try {
+    const value = sessionStorage.getItem(HAN_NGU_RETURN);
+    sessionStorage.removeItem(HAN_NGU_RETURN);
+    return value && /^\/han-ngu\/(?:#\/[\w/-]*)?$/.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+function workspaceFor(p: Principal): Step {
+  return { view: canTeach(p) ? 'teacher' : canStudy(p) ? 'student' : 'unauthorized' };
+}
+
 export function App() {
   const [principal, setPrincipal] = useState<Principal | null>(null);
+  const pendingDictionary = useRef(false);
   const [step, setStep] = useState<Step>({ view: 'boot' });
   const [toolsOpen, setToolsOpen] = useState(false);
   const [dictionaryMode, setDictionaryMode] = useState<DictionaryMode | null>(null);
@@ -72,21 +106,26 @@ export function App() {
         if (cancelled) return;
         setPrincipal(me);
         const resumable = me && canStudy(me) ? recalledExercise(sessionStorage) : null;
-        setStep(
-          me && resumable && !isExercisePaused(sessionStorage, resumable)
-            ? { view: 'exercise', sessionId: resumable }
-            : {
-                view: me
-                  ? canTeach(me)
-                    ? 'teacher'
-                    : canStudy(me)
-                      ? 'student'
-                      : 'unauthorized'
-                  : 'login',
-              },
-        );
+        const link = readHomeLink();
+        if (link !== 'login') takeHanNguReturn();
+        if (me && resumable && !isExercisePaused(sessionStorage, resumable)) {
+          setStep({ view: 'exercise', sessionId: resumable });
+        } else if (link === 'login') {
+          setStep(me ? workspaceFor(me) : { view: 'login' });
+        } else if (link === 'dictionary') {
+          if (me) {
+            setStep({ view: 'home' });
+            setDictionaryMode('reference');
+          } else {
+            pendingDictionary.current = true;
+            setStep({ view: 'login' });
+          }
+        } else {
+          setStep({ view: 'home' });
+          if (link === 'tools') setToolsOpen(true);
+        }
       } catch {
-        if (!cancelled) setStep({ view: 'login' });
+        if (!cancelled) setStep({ view: 'home' });
       }
     })();
     return () => {
@@ -146,6 +185,34 @@ export function App() {
   const currentDraft =
     step.view === 'exercise' ? (drafts.current[step.sessionId] ??= {}) : undefined;
   const inWorkspace = step.view === 'teacher' || step.view === 'student';
+  const onHome = step.view === 'home' && !toolsOpen && dictionaryMode === null;
+  const openDictionary = useCallback(() => {
+    if (principal) {
+      setDictionaryMode('reference');
+    } else {
+      pendingDictionary.current = true;
+      setStep({ view: 'login' });
+    }
+  }, [principal]);
+  useEffect(() => {
+    const onHash = () => {
+      if (step.view === 'boot' || teacherBusy || exerciseBusy) return;
+      const link = readHomeLink();
+      if (link === 'tools') {
+        setDictionaryMode(null);
+        setToolsOpen(true);
+      } else if (link === 'dictionary') {
+        setToolsOpen(false);
+        openDictionary();
+      } else if (link === 'login') {
+        setToolsOpen(false);
+        setDictionaryMode(null);
+        setStep(principal ? workspaceFor(principal) : { view: 'login' });
+      }
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [step.view, teacherBusy, exerciseBusy, principal, openDictionary]);
 
   return (
     <>
@@ -160,7 +227,10 @@ export function App() {
         <header
           className={inWorkspace && !toolsOpen ? 'clp-header--teacher' : undefined}
           hidden={
-            inWorkspace && !toolsOpen && !(principal && canTeach(principal) && canStudy(principal))
+            onHome ||
+            (inWorkspace &&
+              !toolsOpen &&
+              !(principal && canTeach(principal) && canStudy(principal)))
           }
         >
           <p className="clp-muted" style={{ margin: 0 }} hidden={inWorkspace && !toolsOpen}>
@@ -188,7 +258,10 @@ export function App() {
           ) : null}
         </header>
         <main id="clp-main" tabIndex={-1}>
-          {!toolsOpen && step.view !== 'teacher' && step.view !== 'student' ? (
+          {!toolsOpen &&
+          step.view !== 'teacher' &&
+          step.view !== 'student' &&
+          step.view !== 'home' ? (
             <p className="learning-tool-entry">
               <button
                 type="button"
@@ -225,15 +298,58 @@ export function App() {
           <div hidden={toolsOpen || dictionaryMode !== null}>
             {step.view === 'boot' ? <p role="status">{ui.common.loading}</p> : null}
 
-            {step.view === 'login' ? (
-              <LoginScreen
-                onAuthenticated={(p) => {
-                  setPrincipal(p);
-                  setStep({
-                    view: canTeach(p) ? 'teacher' : canStudy(p) ? 'student' : 'unauthorized',
-                  });
-                }}
+            {step.view === 'home' ? (
+              <HomeHub
+                signedIn={principal !== null}
+                workspaceLabel={
+                  principal
+                    ? canTeach(principal)
+                      ? 'Không gian giáo viên'
+                      : canStudy(principal)
+                        ? 'Lớp học của tôi'
+                        : null
+                    : null
+                }
+                onTools={() => setToolsOpen(true)}
+                onDictionary={openDictionary}
+                onLogin={() => setStep({ view: 'login' })}
+                onWorkspace={() => principal && setStep(workspaceFor(principal))}
               />
+            ) : null}
+
+            {step.view === 'login' ? (
+              <>
+                <p className="learning-tool-entry home-back">
+                  <button
+                    type="button"
+                    className="clp-button clp-button--secondary"
+                    onClick={() => {
+                      pendingDictionary.current = false;
+                      takeHanNguReturn();
+                      setStep({ view: 'home' });
+                    }}
+                  >
+                    ← Trang chủ
+                  </button>
+                </p>
+                <LoginScreen
+                  onAuthenticated={(p) => {
+                    setPrincipal(p);
+                    const back = takeHanNguReturn();
+                    if (back) {
+                      window.location.assign(back);
+                      return;
+                    }
+                    if (pendingDictionary.current) {
+                      pendingDictionary.current = false;
+                      setStep({ view: 'home' });
+                      setDictionaryMode('reference');
+                    } else {
+                      setStep(workspaceFor(p));
+                    }
+                  }}
+                />
+              </>
             ) : null}
 
             {step.view === 'teacher' && principal ? (

@@ -74,6 +74,7 @@ for (const file of [
   'apps/web/src/assets/cultural-landmarks.webp',
   'apps/web/public/templates/bai-hoc-mau.csv',
   'apps/web/public/templates/bai-hoc-mau.json',
+  'apps/web/public/han-ngu/index.html',
   'prisma/schema.prisma',
   'prisma/migrations/migration_lock.toml',
   'prisma/migrations/example/migration.sql',
@@ -112,6 +113,9 @@ for (const file of [
   'apps/api/src/dist/build.ts',
   'apps/web/public/notes.txt',
   'apps/web/public/templates/readme.md',
+  'apps/web/public/han-ngu/audio/q1-01.mp3',
+  'apps/web/public/han-ngu/sach/han-ngu-1.pdf',
+  'apps/web/public/han-ngu/other.html',
 ])
   test('excludes non-build path: ' + file, () => assert.equal(included(file), false));
 test('all current repository build-context files pass unchanged fail-closed audit', () => {

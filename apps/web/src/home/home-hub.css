@@ -1,0 +1,129 @@
+/* HANNGU-01 home: same framed welcome surface as the sign-in page. */
+body:has(.home-hub) {
+  background: var(--v5-coral);
+  padding-inline: 18px;
+}
+.clp-shell:has(.home-hub) {
+  max-width: 1520px;
+  margin: 18px auto;
+  padding: 0;
+  border: 5px solid #ffb5a7;
+  border-radius: 36px;
+  background: var(--v5-cream);
+  overflow: clip;
+  box-shadow: var(--v5-shadow);
+}
+.home-hub {
+  padding: 22px 44px 0;
+}
+.home-hub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.home-hub-hero {
+  text-align: center;
+  padding: clamp(20px, 4vw, 44px) 0 clamp(20px, 3vw, 36px);
+}
+.home-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.home-hub-card.clp-card {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  margin: 0;
+  max-width: none;
+  padding: 26px;
+  text-align: left;
+  font: inherit;
+  color: var(--v5-ink);
+  text-decoration: none;
+  background: var(--v5-paper);
+  border: 1px solid var(--v5-line);
+  border-radius: 24px;
+  box-shadow: var(--v5-shadow);
+  cursor: pointer;
+  transition:
+    transform 0.16s cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 0.16s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.16s;
+}
+.home-hub-card.clp-card:hover {
+  transform: translateY(-2px);
+  border-color: #e6b9a8;
+  box-shadow: 0 14px 34px #563d241c;
+}
+.home-hub-card.clp-card:active {
+  transform: translateY(0);
+}
+.home-hub-card h2 {
+  margin: 4px 0 0;
+  font-size: 1.35rem;
+  line-height: 1.4;
+}
+.home-hub-card p {
+  margin: 0;
+  color: var(--v5-muted);
+  line-height: 1.6;
+}
+.home-hub-card .clp-button {
+  margin-top: 8px;
+  pointer-events: none;
+}
+.home-hub-symbol {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  background: #f9dfd5;
+  color: var(--v5-red);
+  font: 700 1.6rem/1 var(--v5-brand);
+}
+.home-hub-card:nth-child(2) .home-hub-symbol {
+  background: #e4eeea;
+  color: var(--v5-teal);
+}
+.home-hub-card:nth-child(3) .home-hub-symbol {
+  background: var(--v5-sage);
+  color: #285e4c;
+}
+.home-hub .cultural-landmarks {
+  margin-top: 36px;
+}
+@media (max-width: 900px) {
+  .home-hub-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  body:has(.home-hub) {
+    padding-inline: 6px;
+  }
+  .clp-shell:has(.home-hub) {
+    margin: 6px auto;
+    border-width: 3px;
+    border-radius: 24px;
+  }
+  .home-hub {
+    padding: 18px 20px 0;
+  }
+  .home-hub-card.clp-card {
+    padding: 20px;
+    border-radius: 20px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-hub-card.clp-card {
+    transition: none;
+  }
+}
+.clp-shell:has(.ink-login) .learning-tool-entry.home-back {
+  float: left;
+  margin-bottom: 0;
+}

@@ -20,3 +20,20 @@ test('publication subpaths and original authenticated API boundary remain intact
   for (const name of ['Host $http_host', 'X-Forwarded-For $remote_addr', 'X-Forwarded-Proto $scheme', 'Tailscale-User-Login ""', 'Tailscale-User-Name ""']) assert.ok(block.includes('proxy_set_header ' + name + ';'));
   assert.match(config, /location \^~ \/api\/ \{/);
 });
+test('HANNGU-01 textbook media is session-gated, read-only and never falls back to the SPA', () => {
+  const media = config.match(/location \^~ \/han-ngu\/media\/ \{([\s\S]*?)\n\}/);
+  assert.ok(media, 'media location must exist');
+  assert.match(media[1], /auth_request \/_hanngu_session;/);
+  assert.match(media[1], /alias \/srv\/han-ngu-media\/;/);
+  assert.match(media[1], /autoindex off;/);
+  assert.match(media[1], /limit_except GET HEAD \{ deny all; \}/);
+  assert.doesNotMatch(media[1], /try_files/);
+  const session = config.match(/location = \/_hanngu_session \{([^}]+)\}/);
+  assert.ok(session);
+  assert.match(session[1], /\binternal;/);
+  assert.match(session[1], /proxy_pass http:\/\/clp_api\/auth\/session;/);
+  assert.match(session[1], /proxy_pass_request_body off;/);
+  assert.match(session[1], /proxy_set_header Tailscale-User-Login "";/);
+  assert.ok(config.indexOf('location ^~ /han-ngu/media/') < config.indexOf('location / {'));
+  assert.match(config, /location = \/han-ngu \{ absolute_redirect off; return 301 \/han-ngu\/; \}/);
+});

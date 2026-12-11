@@ -19,6 +19,7 @@
 !apps/web/src/**/*.webp
 !apps/web/public/templates/*.csv
 !apps/web/public/templates/*.json
+!apps/web/public/han-ngu/index.html
 !prisma/schema.prisma
 !prisma/migrations/migration_lock.toml
 !prisma/migrations/*/migration.sql
