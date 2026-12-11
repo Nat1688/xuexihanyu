@@ -42,9 +42,11 @@ export function Dictionary({
   mode,
   onClose,
   onExpired,
+  closeLabel = '← Về không gian học tập',
 }: {
   mode: DictionaryMode;
   onClose: () => void;
+  closeLabel?: string;
   onExpired: () => void;
 }) {
   const internal = mode === 'admin';
@@ -206,7 +208,7 @@ export function Dictionary({
     <section className="clp-card dict-page" aria-labelledby="dictionary-title">
       <WorkspaceBrand />
       <button className="clp-button clp-button--secondary" disabled={busy} onClick={onClose}>
-        ← Về không gian học tập
+        {closeLabel}
       </button>
       <header className="dict-heading">
         <p className="ink-eyebrow" lang="zh">

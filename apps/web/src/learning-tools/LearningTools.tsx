@@ -7,7 +7,13 @@ export const AN2_HOME_URL = 'https://www.an2.net/vi';
 export const AN2_WORKSHEET_URL = 'https://www.an2.net/vi/tools/worksheet/tianzige';
 
 /** Standalone tools: no app identifiers, credentials, curriculum or progress passed. */
-export function LearningTools({ onClose }: { onClose: () => void }) {
+export function LearningTools({
+  onClose,
+  closeLabel = '← Quay lại học tập',
+}: {
+  onClose: () => void;
+  closeLabel?: string;
+}) {
   const [selected, setSelected] = useState<Tool | null>(null);
   const [loaded, setLoaded] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -31,7 +37,7 @@ export function LearningTools({ onClose }: { onClose: () => void }) {
           </p>
         </div>
         <button type="button" className="clp-button clp-button--secondary" onClick={onClose}>
-          ← Quay lại học tập
+          {closeLabel}
         </button>
       </div>
       {selected === null ? (

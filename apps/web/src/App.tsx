@@ -178,7 +178,6 @@ export function App() {
   const currentDraft =
     step.view === 'exercise' ? (drafts.current[step.sessionId] ??= {}) : undefined;
   const inWorkspace = step.view === 'teacher' || step.view === 'student';
-  const onHome = step.view === 'home' && !toolsOpen && dictionaryMode === null;
   const openDictionary = useCallback(() => {
     if (principal) {
       setDictionaryMode('reference');
@@ -216,13 +215,17 @@ export function App() {
       </a>
       <div
         className={
-          step.view === 'teacher' || step.view === 'student' ? 'clp-shell tw-shell' : 'clp-shell'
+          step.view === 'teacher' || step.view === 'student'
+            ? 'clp-shell tw-shell'
+            : step.view === 'home'
+              ? 'clp-shell clp-shell--hub'
+              : 'clp-shell'
         }
       >
         <header
           className={inWorkspace && !toolsOpen ? 'clp-header--teacher' : undefined}
           hidden={
-            onHome ||
+            step.view === 'home' ||
             (inWorkspace &&
               !toolsOpen &&
               !(principal && canTeach(principal) && canStudy(principal)))
@@ -271,6 +274,7 @@ export function App() {
           ) : null}
           {toolsOpen ? (
             <LearningTools
+              closeLabel={step.view === 'home' ? '← Trang chủ' : undefined}
               onClose={() => {
                 setToolsOpen(false);
                 setDictionaryMode(null);
@@ -286,6 +290,7 @@ export function App() {
             <Dictionary
               key={dictionaryMode}
               mode={dictionaryMode}
+              closeLabel={step.view === 'home' ? '← Trang chủ' : undefined}
               onExpired={toLogin}
               onClose={() => setDictionaryMode(null)}
             />

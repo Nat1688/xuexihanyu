@@ -69,3 +69,25 @@ describe('HANNGU-01 static Hán ngữ page', () => {
     expect(page).not.toMatch(/https?:\/\/(?!www\.w3\.org)/);
   });
 });
+
+describe('HANNGU-01 public page frame', () => {
+  it('frames by shell class, not by the hidden home staying mounted under tools', () => {
+    const css = readFileSync(join(__dirname, '../src/home/home-hub.css'), 'utf8').replace(
+      /\/\*[\s\S]*?\*\//g,
+      '',
+    );
+    expect(css).not.toMatch(/:has\(\.home-hub\)/);
+    expect(css).toMatch(/\.clp-shell--hub > main \{\s*padding:/);
+    const app = readFileSync(join(__dirname, '../src/App.tsx'), 'utf8');
+    expect(app).toContain("'clp-shell clp-shell--hub'");
+  });
+
+  it('tools page offers a way back to the home page', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { LearningTools } = require('../src/learning-tools/LearningTools');
+    const html = renderToStaticMarkup(<LearningTools onClose={noop} closeLabel="← Trang chủ" />);
+    expect(html).toContain('← Trang chủ');
+    expect(html).not.toContain('Quay lại học tập');
+    expect(renderToStaticMarkup(<LearningTools onClose={noop} />)).toContain('← Quay lại học tập');
+  });
+});

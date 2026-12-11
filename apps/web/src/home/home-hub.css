@@ -1,9 +1,10 @@
-/* HANNGU-01 home: same framed welcome surface as the sign-in page. */
-body:has(.home-hub) {
+/* HANNGU-01 public pages (home, tools, dictionary): one framed surface like the sign-in page.
+   A class, not :has(.home-hub), because the hidden home stays mounted under tools/dictionary. */
+body:has(.clp-shell--hub) {
   background: var(--v5-coral);
   padding-inline: 18px;
 }
-.clp-shell:has(.home-hub) {
+.clp-shell--hub {
   max-width: 1520px;
   margin: 18px auto;
   padding: 0;
@@ -13,8 +14,22 @@ body:has(.home-hub) {
   overflow: clip;
   box-shadow: var(--v5-shadow);
 }
-.home-hub {
-  padding: 22px 44px 0;
+.clp-shell--hub > main {
+  padding: 22px 44px 40px;
+}
+.clp-shell--hub > main:has(> div:not([hidden]) > .home-hub) {
+  padding-bottom: 0;
+}
+.clp-shell--hub .learning-tools > .tw-section-heading {
+  align-items: flex-start;
+  margin-bottom: 24px;
+}
+.clp-shell--hub .learning-tools > .tw-section-heading h1 {
+  margin-top: 6px;
+}
+.clp-shell--hub .dict-page.clp-card {
+  margin: 0;
+  max-width: none;
 }
 .home-hub-bar {
   display: flex;
@@ -110,16 +125,16 @@ body:has(.home-hub) {
   }
 }
 @media (max-width: 760px) {
-  body:has(.home-hub) {
+  body:has(.clp-shell--hub) {
     padding-inline: 6px;
   }
-  .clp-shell:has(.home-hub) {
+  .clp-shell--hub {
     margin: 6px auto;
     border-width: 3px;
     border-radius: 24px;
   }
-  .home-hub {
-    padding: 18px 20px 0;
+  .clp-shell--hub > main {
+    padding: 18px 20px 28px;
   }
   .home-hub-card.clp-card {
     padding: 20px;
