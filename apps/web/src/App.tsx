@@ -191,6 +191,7 @@ export function App() {
     const onHash = () => {
       if (step.view === 'boot' || teacherBusy || exerciseBusy) return;
       const link = readHomeLink();
+      if (link === 'tools' || link === 'dictionary') takeHanNguReturn();
       if (link === 'tools') {
         setDictionaryMode(null);
         setToolsOpen(true);

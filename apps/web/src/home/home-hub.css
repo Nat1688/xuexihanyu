@@ -135,3 +135,9 @@ body:has(.home-hub) {
   float: left;
   margin-bottom: 0;
 }
+
+/* Anchors never match .clp-button:hover:enabled, so give the link the same hover. */
+a.home-hub-action:hover {
+  background: var(--v5-red-hover);
+  box-shadow: 0 3px 0 #742722;
+}

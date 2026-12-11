@@ -25,6 +25,8 @@ Trong file compose override đang chạy trên server (và bản sao `deploy/hom
       - /home/nam/apps/xuexihanyu-media/han-ngu:/srv/han-ngu-media:ro
 ```
 
+Hai file phải đổi cùng lúc: nếu server có volume mà bản trong repo không có (hoặc ngược lại), lần `release.py rollout` sau sẽ dừng với `UNEXPECTED_COMPOSE_CHANGE`.
+
 Áp dụng bằng đúng chuỗi `-f` mà container đang dùng (đọc từ label `com.docker.compose.project.config_files`), chỉ cho service `web`; không động tới `db`, `api`, env hay volume database.
 
 ## 3. Kiểm tra
