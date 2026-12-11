@@ -113,12 +113,15 @@ export function App() {
         if (cancelled) return;
         setPrincipal(me);
         const resumable = me && canStudy(me) ? recalledExercise(sessionStorage) : null;
+        // Signed-in pages always carry a hash (#khong-gian, or a skip/section anchor);
+        // a bare "/" is the public home.
+        const hadHash = window.location.hash.length > 1;
         const link = readHomeLink();
         // A pending return only matters for a visitor who is about to sign in.
         if (me || link !== 'login') takeHanNguReturn();
         if (me && resumable && !isExercisePaused(sessionStorage, resumable)) {
           setStep({ view: 'exercise', sessionId: resumable });
-        } else if (link === 'login') {
+        } else if (link === 'login' || (me && !link && hadHash)) {
           setStep(me ? workspaceFor(me) : { view: 'login' });
         } else if (link === 'dictionary') {
           if (me) {
@@ -241,6 +244,14 @@ export function App() {
         setToolsOpen(true);
       } else if (link === 'dictionary') {
         openHubDictionary();
+      } else if (link === 'login' && principal && inWorkspace) {
+        // Back onto #khong-gian inside a workspace: keep the current view and place.
+        takeHanNguReturn();
+        window.history.replaceState(
+          null,
+          '',
+          window.location.pathname + window.location.search + '#khong-gian',
+        );
       } else if (link === 'login') {
         if (principal) takeHanNguReturn();
         setToolsOpen(false);
@@ -250,7 +261,7 @@ export function App() {
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, [step.view, teacherBusy, exerciseBusy, principal, openHubDictionary]);
+  }, [step.view, inWorkspace, teacherBusy, exerciseBusy, principal, openHubDictionary]);
   const onHome = step.view === 'home';
   // The address keeps #khong-gian while signed in past the home page, so a reload
   // returns to the workspace (the boot step reads it like the sign-in link) without storage.
