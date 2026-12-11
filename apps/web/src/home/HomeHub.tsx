@@ -54,30 +54,36 @@ export function HomeHub({
         </p>
       </div>
       <div className="home-hub-grid">
-        <a className="clp-card home-hub-card" href={HAN_NGU_URL}>
+        <article className="clp-card home-hub-card">
           <span className="home-hub-symbol" lang="zh-Hans" aria-hidden="true">
             课
           </span>
           <h2>Giáo trình Hán ngữ</h2>
           <p>76 bài, 516 từ vựng từ quyển 1 đến quyển 6. Lật thẻ, học, kiểm tra và ghép thẻ.</p>
-          <span className="clp-button">Vào học</span>
-        </a>
-        <button type="button" className="clp-card home-hub-card" onClick={onTools}>
+          <a className="clp-button home-hub-action" href={HAN_NGU_URL}>
+            Vào học
+          </a>
+        </article>
+        <article className="clp-card home-hub-card">
           <span className="home-hub-symbol" lang="zh-Hans" aria-hidden="true">
             拼
           </span>
           <h2>Công cụ học tập</h2>
           <p>Pinyin Studio luyện phát âm và công cụ tạo giấy tập viết chữ Hán để in.</p>
-          <span className="clp-button">Mở công cụ</span>
-        </button>
-        <button type="button" className="clp-card home-hub-card" onClick={onDictionary}>
+          <button type="button" className="clp-button home-hub-action" onClick={onTools}>
+            Mở công cụ
+          </button>
+        </article>
+        <article className="clp-card home-hub-card">
           <span className="home-hub-symbol" lang="zh-Hans" aria-hidden="true">
             典
           </span>
           <h2>Từ điển</h2>
           <p>Tra theo chữ Hán, Pinyin, tiếng Việt hoặc tiếng Anh, kèm tiếng Trung chuyên ngành.</p>
-          <span className="clp-button">{signedIn ? 'Tra từ' : 'Đăng nhập để tra từ'}</span>
-        </button>
+          <button type="button" className="clp-button home-hub-action" onClick={onDictionary}>
+            {signedIn ? 'Tra từ' : 'Đăng nhập để tra từ'}
+          </button>
+        </article>
       </div>
       <div className="cultural-landmarks" aria-hidden="true" />
     </section>

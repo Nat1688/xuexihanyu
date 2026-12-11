@@ -35,7 +35,8 @@ Quyết định đã chọn:
 - Người đã đăng nhập thấy cùng 3 mục và nút vào không gian học tập/giáo viên như trước.
 - `/han-ngu/media/*` trả 401 khi chưa đăng nhập, phục vụ tệp khi đã đăng nhập; không lọt xuống SPA fallback.
 - Toàn bộ test web, test deploy (context/packaging/categories-proxy), typecheck, lint, build đạt.
+- Chưa có test chạy nginx thật trên máy phát triển (không có Docker); hành vi 401/200/404/403 của `/han-ngu/media/` được kiểm bằng curl ở bước nghiệm thu sau triển khai (xem `docs/Operations/HANNGU-01-MEDIA-MOUNT.md`).
 
 ## Bảo mật
 
-auth_request chỉ chuyển cookie tới `/auth/session` (GET, không body, không thay đổi trạng thái). Đường media không liệt kê thư mục (`autoindex off`), `nosniff`, `Cache-Control: private, no-store`.
+auth_request chỉ chuyển cookie tới `/auth/session` (GET, không body). Mỗi yêu cầu media (kể cả từng đoạn Range khi tua audio hoặc xem PDF) đi qua AuthGuard: đọc phiên và người dùng, cập nhật `lastUsedAt` của phiên (`sessions.touch()`). Đây là tải ghi nhỏ đã chấp nhận cho giai đoạn tạm thời; nếu cần giảm, phải có đặc tả riêng cho một kiểm tra phiên chỉ đọc. API lỗi hoặc quá thời gian thì media trả 500 (đóng an toàn). Đường media không liệt kê thư mục (`autoindex off`), `nosniff`, `Cache-Control: private, no-store`.

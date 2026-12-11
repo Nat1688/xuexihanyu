@@ -47,7 +47,6 @@ body:has(.home-hub) {
   border: 1px solid var(--v5-line);
   border-radius: 24px;
   box-shadow: var(--v5-shadow);
-  cursor: pointer;
   transition:
     transform 0.16s cubic-bezier(0.2, 0, 0, 1),
     box-shadow 0.16s cubic-bezier(0.2, 0, 0, 1),
@@ -71,9 +70,18 @@ body:has(.home-hub) {
   color: var(--v5-muted);
   line-height: 1.6;
 }
+.home-hub-card {
+  position: relative;
+}
 .home-hub-card .clp-button {
   margin-top: 8px;
-  pointer-events: none;
+}
+/* The whole card answers the pointer; keyboard and screen readers get one real control. */
+.home-hub-action::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
 }
 .home-hub-symbol {
   display: grid;

@@ -2,6 +2,7 @@ import { Dictionary, type DictionaryMode } from './dictionary/Dictionary';
 import { StudentReturn } from './StudentReturn';
 import { LearningTools } from './learning-tools/LearningTools';
 import { HomeHub } from './home/HomeHub';
+import { takeHanNguReturn as takeStoredReturn } from './home/han-ngu-return';
 /**
  * CLP SPA root (CP-00 skeleton + CP-05 student MVP).
  *
@@ -62,17 +63,7 @@ function readHomeLink(): HomeLink | null {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   return link;
 }
-const HAN_NGU_RETURN = 'clp.hanngu.return';
-/** Same-origin return into the static Hán ngữ page only; anything else is dropped. */
-function takeHanNguReturn(): string | null {
-  try {
-    const value = sessionStorage.getItem(HAN_NGU_RETURN);
-    sessionStorage.removeItem(HAN_NGU_RETURN);
-    return value && /^\/han-ngu\/(?:#\/[\w/-]*)?$/.test(value) ? value : null;
-  } catch {
-    return null;
-  }
-}
+const takeHanNguReturn = () => takeStoredReturn(sessionStorage);
 function workspaceFor(p: Principal): Step {
   return { view: canTeach(p) ? 'teacher' : canStudy(p) ? 'student' : 'unauthorized' };
 }
@@ -107,7 +98,8 @@ export function App() {
         setPrincipal(me);
         const resumable = me && canStudy(me) ? recalledExercise(sessionStorage) : null;
         const link = readHomeLink();
-        if (link !== 'login') takeHanNguReturn();
+        // A pending return only matters for a visitor who is about to sign in.
+        if (me || link !== 'login') takeHanNguReturn();
         if (me && resumable && !isExercisePaused(sessionStorage, resumable)) {
           setStep({ view: 'exercise', sessionId: resumable });
         } else if (link === 'login') {
@@ -135,6 +127,7 @@ export function App() {
 
   const toLogin = useCallback(() => {
     drafts.current = {};
+    takeHanNguReturn();
     forgetExercise(sessionStorage);
     setPrincipal(null);
     setTeacherBusy(false);
@@ -205,6 +198,7 @@ export function App() {
         setToolsOpen(false);
         openDictionary();
       } else if (link === 'login') {
+        if (principal) takeHanNguReturn();
         setToolsOpen(false);
         setDictionaryMode(null);
         setStep(principal ? workspaceFor(principal) : { view: 'login' });

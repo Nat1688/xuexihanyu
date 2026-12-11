@@ -485,7 +485,7 @@ document.addEventListener('keydown',e=>{
 });
 
 /* ---------- shared parts ---------- */
-function crumbs(parts){return '<nav class="crumbs" aria-label="Vị trí">'+parts.map(([t,h])=>h?'<a href="'+h+'">'+esc(t)+'</a>':'<span aria-current="page">'+esc(t)+'</span>').join('<span aria-hidden="true">/</span>')+'</nav>'}
+function crumbs(parts){return '<nav class="crumbs" aria-label="Vị trí">'+parts.map(([t,h])=>h?'<a href="'+esc(h)+'">'+esc(t)+'</a>':'<span aria-current="page">'+esc(t)+'</span>').join('<span aria-hidden="true">/</span>')+'</nav>'}
 function modeTop(s,mode){
   return '<div class="wrap mode-top"><a class="back" href="'+href(s)+'">'+I.back+'<span>'+esc(s.l.title)+'</span></a><nav class="mode-tabs" aria-label="Chế độ học">'+
     MODES.map(([m,label])=>'<a href="'+href(s,m)+'"'+(m===mode?' aria-current="page"':'')+'>'+I[m]+label+'</a>').join('')+'</nav></div>';
@@ -498,7 +498,7 @@ function home(){
   let cont='';const last=store.get('last',null);
   if(Array.isArray(last)&&BOOKS[last[0]]&&BOOKS[last[0]][last[1]]){
     const s=setOf(last[0],last[1]),p=progressOf(s);
-    cont='<a class="continue" href="'+href(s)+'"><span class="eyebrow">Học tiếp</span><strong>'+esc(s.l.title)+'</strong><span class="muted">Quyển '+(s.b+1)+' · Bài '+s.l.n+' · '+p.mastered+'/'+p.total+' từ đã thuộc</span>'+meter(p)+'</a>';
+    cont='<a class="continue" href="'+href(s)+'"><span class="eyebrow">Học tiếp</span><strong>'+esc(s.l.title)+'</strong><span class="muted">Quyển '+(s.b+1)+' · Bài '+esc(s.l.n)+' · '+p.mastered+'/'+p.total+' từ đã thuộc</span>'+meter(p)+'</a>';
   }
   const tiles=BOOKS.map((book,b)=>{
     let p={mastered:0,learning:0,total:0};
@@ -515,8 +515,8 @@ function khauNgu(open){
 function bookPage(b){
   const book=BOOKS[b];document.title='Quyển '+(b+1)+' · XueXiHanyu';
   const rows=book.map((l,i)=>{const s=setOf(b,i),p=progressOf(s);
-    return '<li><a class="set-row" href="'+href(s)+'"><span class="set-row__n">'+l.n+'</span><span><span class="set-row__title">'+esc(l.title)+'</span><br><span class="set-row__sub">'+s.terms.length+' thuật ngữ · trang '+l.page+'</span></span><span class="set-row__prog">'+meter(p)+'<span class="meter-label">'+p.mastered+'/'+p.total+' đã thuộc</span></span></a></li>'}).join('');
-  app.innerHTML='<div class="wrap">'+crumbs([['Thư viện','#/'],['Quyển '+(b+1)]])+'<header class="page-head"><h1>Quyển '+(b+1)+'</h1><p class="muted">'+book.length+' bài · từ bài '+book[0].n+' đến bài '+book[book.length-1].n+(mediaOK?' · <a href="'+media('sach/han-ngu-'+(b+1)+'.pdf')+'" target="_blank" rel="noopener">mở sách gốc (PDF)</a>':'')+'</p></header><ol class="set-list">'+rows+'</ol></div>';
+    return '<li><a class="set-row" href="'+href(s)+'"><span class="set-row__n">'+esc(l.n)+'</span><span><span class="set-row__title">'+esc(l.title)+'</span><br><span class="set-row__sub">'+s.terms.length+' thuật ngữ · trang '+esc(l.page)+'</span></span><span class="set-row__prog">'+meter(p)+'<span class="meter-label">'+p.mastered+'/'+p.total+' đã thuộc</span></span></a></li>'}).join('');
+  app.innerHTML='<div class="wrap">'+crumbs([['Thư viện','#/'],['Quyển '+(b+1)]])+'<header class="page-head"><h1>Quyển '+(b+1)+'</h1><p class="muted">'+book.length+' bài · từ bài '+esc(book[0].n)+' đến bài '+esc(book[book.length-1].n)+(mediaOK?' · <a href="'+media('sach/han-ngu-'+(b+1)+'.pdf')+'" target="_blank" rel="noopener">mở sách gốc (PDF)</a>':'')+'</p></header><ol class="set-list">'+rows+'</ol></div>';
 }
 
 /* ---------- flashcard deck (browse) ---------- */
@@ -586,7 +586,7 @@ function bindTermList(root,s){
 function audioItem([label,src]){return '<div class="audio-item"><p>'+esc(label)+'</p><audio controls preload="none" src="'+esc(media(src))+'" aria-label="'+esc(label)+'"></audio></div>'}
 function material(s){
   const {l,b}=s,qs=l.questions||[[l.prompt,l.answer]];
-  let out='<section class="block" aria-labelledby="mat-h"><div class="block__head"><h2 id="mat-h">Bài học</h2>'+(mediaOK?'<a class="btn btn--ghost" href="'+media('sach/han-ngu-'+(b+1)+'.pdf')+'#page='+l.page+'" target="_blank" rel="noopener">Mở trang '+l.page+' sách gốc</a>':'')+'</div><div class="material">';
+  let out='<section class="block" aria-labelledby="mat-h"><div class="block__head"><h2 id="mat-h">Bài học</h2>'+(mediaOK?'<a class="btn btn--ghost" href="'+media('sach/han-ngu-'+(b+1)+'.pdf')+'#page='+esc(l.page)+'" target="_blank" rel="noopener">Mở trang '+esc(l.page)+' sách gốc</a>':'')+'</div><div class="material">';
   out+='<div class="panel"><h3 style="margin-bottom:12px">Nghe giáo trình</h3>'+(mediaOK?'<div class="audio-list">'+l.audio.map(audioItem).join('')+'</div>':lockNote())+
     (mediaOK&&l.extraAudio?'<details class="more" style="margin-top:10px"><summary>Bản nghe bổ sung (đọc máy)</summary><div class="audio-list">'+l.extraAudio.map(audioItem).join('')+'</div></details>':'')+'</div>';
   if(l.note){
@@ -617,7 +617,7 @@ function setPage(s){
   const {l,b,i}=s,book=BOOKS[b];document.title=l.title+' · Quyển '+(b+1);
   const p=progressOf(s);
   app.innerHTML='<div class="wrap">'+crumbs([['Thư viện','#/'],['Quyển '+(b+1),'#/q'+(b+1)],['Bài '+l.n]])+
-    '<header class="page-head"><h1>'+esc(l.title)+'</h1><p class="muted">Quyển '+(b+1)+' · Bài '+l.n+' · '+s.terms.length+' thuật ngữ · '+p.mastered+' đã thuộc</p></header>'+
+    '<header class="page-head"><h1>'+esc(l.title)+'</h1><p class="muted">Quyển '+(b+1)+' · Bài '+esc(l.n)+' · '+s.terms.length+' thuật ngữ · '+p.mastered+' đã thuộc</p></header>'+
     '<nav class="modes" aria-label="Chế độ học">'+MODES.map(([m,label,sub])=>'<a class="mode" href="'+href(s,m)+'">'+I[m]+'<span>'+label+'<small>'+sub+'</small></span></a>').join('')+'</nav>'+
     '<section aria-label="Thẻ ghi nhớ"><div id="deck"></div></section>'+termList(s)+material(s)+
     '<nav class="pager" aria-label="Chuyển bài">'+(i?'<a class="btn btn--ghost" href="'+href(setOf(b,i-1))+'">'+I.left+'Bài trước: '+esc(book[i-1].title)+'</a>':'<span></span>')+(i+1<book.length?'<a class="btn" href="'+href(setOf(b,i+1))+'">Bài tiếp: '+esc(book[i+1].title)+I.right+'</a>':'<a class="btn" href="#/q'+(b+1)+'">Về mục lục quyển '+(b+1)+'</a>')+'</nav></div>';
