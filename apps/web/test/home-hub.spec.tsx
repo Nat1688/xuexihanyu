@@ -79,12 +79,56 @@ describe('HANNGU-01 static Hán ngữ page', () => {
     expect(page).not.toContain('Không gian học tập');
   });
 
-  it('embeds all 76 lessons and 516 words with no duplicate meaning inside a lesson', () => {
+  it('embeds all 76 lessons and 530 words with no duplicate meaning inside a lesson', () => {
     const lessons = books.flat();
     expect(books).toHaveLength(6);
     expect(lessons).toHaveLength(76);
-    expect(lessons.reduce((n, l) => n + l.words.length, 0)).toBe(516);
+    expect(lessons.reduce((n, l) => n + l.words.length, 0)).toBe(530);
     for (const l of lessons) expect(new Set(l.words.map((w) => w[2])).size).toBe(l.words.length);
+  });
+
+  it('LESSON-RICH-01: sample lessons carry consistent rich sections', () => {
+    type Drill = {
+      t: string;
+      o?: string[];
+      a: number | string | string[];
+      w?: string[];
+      say?: string;
+    };
+    type Rich = {
+      n: number;
+      goals?: string[];
+      words: Array<[string, string, string, { hv?: string; ex?: string[] }?]>;
+      grammarPoints?: Array<{ examples: string[][] }>;
+      talk?: Array<{ speakers: string[]; lines: Array<[number, string, string, string]> }>;
+      hanzi?: Array<{ ch: string; strokes: number }>;
+      drills?: Drill[];
+      pairs?: string[][][];
+    };
+    const lessons = books.flat() as unknown as Rich[];
+    const rich = lessons.filter((l) => l.goals);
+    expect(rich.map((l) => l.n)).toEqual([1, 19]);
+    for (const l of rich) {
+      expect(l.grammarPoints?.length).toBeGreaterThanOrEqual(3);
+      expect(l.talk?.length).toBeGreaterThanOrEqual(2);
+      expect(l.drills?.length).toBeGreaterThanOrEqual(10);
+      for (const w of l.words) expect(w[3]?.ex).toHaveLength(3);
+      for (const g of l.grammarPoints ?? []) for (const e of g.examples) expect(e).toHaveLength(3);
+      for (const sc of l.talk ?? [])
+        for (const [sp] of sc.lines) expect(sc.speakers[sp]).toBeTruthy();
+      for (const h of l.hanzi ?? []) expect(h.strokes).toBeGreaterThan(0);
+      for (const d of l.drills ?? []) {
+        if (d.t === 'order') expect(d.w?.every((x) => String(d.a).includes(x))).toBe(true);
+        if (d.t === 'order') expect(d.w?.join('').length).toBe(String(d.a).length);
+        if (d.t === 'choice' || d.t === 'listen')
+          expect(typeof d.a === 'number' && d.a >= 0 && d.a < (d.o?.length ?? 0)).toBe(true);
+        if (d.t === 'text')
+          expect(typeof d.a === 'string' || (Array.isArray(d.a) && d.a.length > 0)).toBe(true);
+      }
+    }
+    expect(lessons.filter((l) => !l.goals).every((l) => l.words.every((w) => w.length === 3))).toBe(
+      true,
+    );
   });
 
   it('only references relative media paths that the gated location serves', () => {
