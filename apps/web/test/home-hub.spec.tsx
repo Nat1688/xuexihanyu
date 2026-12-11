@@ -132,9 +132,73 @@ describe('HANNGU-01 static Hán ngữ page', () => {
           expect(typeof d.a === 'string' || (Array.isArray(d.a) && d.a.length > 0)).toBe(true);
       }
     }
-    expect(lessons.filter((l) => !l.goals).every((l) => l.words.every((w) => w.length === 3))).toBe(
-      true,
-    );
+    expect(
+      lessons
+        .filter((l) => !l.goals)
+        .every((l) =>
+          l.words.every(
+            (w) => w.length === 3 || (w.length === 4 && Object.keys(w[3] ?? {}).join() === 'alt'),
+          ),
+        ),
+    ).toBe(true);
+  });
+
+  it('SYN-ORDER-01: meaning check accepts synonyms and numbers', () => {
+    const grab = (from: string, to: string) =>
+      page.slice(page.indexOf(from), page.indexOf(to, page.indexOf(from)));
+    const src =
+      grab('function normVi', String.fromCharCode(10)) +
+      grab('const VI_NUM', '/* lesson self-check') +
+      'return {checkVi, zhNum};';
+    const { checkVi, zhNum } = new Function(src)() as {
+      checkVi: (a: string, t: { han: string; vi: string; meta?: { alt?: string[] } }) => string;
+      zhNum: (s: string) => string;
+    };
+    const one = { han: '一', vi: 'một' };
+    for (const a of ['một', 'Một', '1', 'số 1', 'số một', 'một.'])
+      expect(checkVi(a, one)).toBe('ok');
+    expect(checkVi('2', one)).toBe('no');
+    expect(checkVi('0', { han: '不', vi: 'không' })).toBe('no');
+    expect(checkVi('đợi', { han: '等', vi: 'chờ, đợi' })).toBe('ok');
+    expect(checkVi('má', { han: '妈妈', vi: 'mẹ', meta: { alt: ['má'] } })).toBe('ok');
+    expect(checkVi('bố', { han: '妈妈', vi: 'mẹ', meta: { alt: ['má'] } })).toBe('no');
+    expect(zhNum('八点十五分')).toBe('8点15分');
+    expect(checkVi('phòng', { han: '订', vi: 'đặt (vé, phòng)' })).toBe('no');
+    expect(checkVi('đặt', { han: '订', vi: 'đặt (vé, phòng)' })).toBe('ok');
+    const free = new Function(
+      grab('const stripTones', String.fromCharCode(10)) +
+        grab('const normPyLoose', String.fromCharCode(10)) +
+        grab('const hasLatin', String.fromCharCode(10)) +
+        grab('function zhNum', '/* lesson self-check') +
+        grab('function checkFree', '/* ---------- data') +
+        'return checkFree;',
+    )() as (a: string, ans: string) => string;
+    expect(free('二', '两')).toBe('no');
+    expect(free('2', '两')).toBe('no');
+    expect(free('0', '零')).toBe('no');
+    expect(free('5百', '五百')).toBe('no');
+    expect(free('三', '3')).toBe('ok');
+    expect(zhNum('二十三岁')).toBe('23岁');
+  });
+
+  it('SYN-ORDER-01: sentence-ordering items rebuild their sentence', () => {
+    type Item = { w: string[]; a: string; vi: string };
+    const lessons = books.flat() as unknown as Array<{
+      sort?: Item[];
+      words: Array<[string, string, string, { alt?: string[] }?]>;
+    }>;
+    const items = lessons.flatMap((l) => l.sort ?? []);
+    expect(items.length).toBeGreaterThan(150);
+    for (const it of items) {
+      expect(it.w.length).toBeGreaterThanOrEqual(3);
+      expect(it.w.join('')).toBe(it.a);
+      expect(new Set(it.w).size).toBe(it.w.length);
+      expect(it.vi).toBeTruthy();
+    }
+    for (const l of lessons)
+      for (const w of l.words)
+        for (const a of w[3]?.alt ?? []) expect(typeof a === 'string' && a.length > 0).toBe(true);
+    expect(page).toContain("['order','Sắp xếp câu'");
   });
 
   it('only references relative media paths that the gated location serves', () => {
