@@ -20,7 +20,7 @@ describe('DICT Vietnamese native presentation', () => {
     expect(html).toContain('Nhập chữ Hán, Pinyin, tiếng Việt hoặc tiếng Anh');
     expect(html).not.toMatch(/<audio|speechSynthesis|microphone|Phát âm/u);
     if (mode !== 'admin') expect(html).not.toContain('type="file"');
-    else expect(html).toContain('chưa xuất bản');
+    else expect(html).toContain('hiển thị ngay cho mọi người đã đăng nhập');
   });
   it('provides native Student dictionary and specialty navigation without unfinished notebook', () => {
     const html = renderToStaticMarkup(

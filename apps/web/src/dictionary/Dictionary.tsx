@@ -225,8 +225,9 @@ export function Dictionary({
       </header>
       {internal && (
         <p className="tw-notice">
-          Chế độ nội bộ dành cho quản trị viên. Dữ liệu mới nhập chưa xuất bản. Chỉ nội dung đã rà
-          soát, có quyền sử dụng nguồn và đã xuất bản mới hiển thị trong tra cứu chung.
+          Chế độ quản lý dành cho quản trị viên. Lưu ý: mọi mục từ đã nhập (trừ bản nháp, đã lưu
+          trữ, nguồn bị chặn hoặc nhóm đã tắt) hiển thị ngay cho mọi người đã đăng nhập, kể cả khi
+          chưa hiệu đính hay chưa xuất bản; mục chưa hiệu đính có nhãn &quot;Chưa hiệu đính&quot;.
         </p>
       )}
       {internal && (
@@ -264,7 +265,7 @@ export function Dictionary({
                 checked={confirmed}
                 onChange={(e) => setConfirmed(e.target.checked)}
               />{' '}
-              Tôi xác nhận chỉ nhập nội bộ, chưa hiệu đính và chưa xuất bản.
+              Tôi hiểu dữ liệu nhập chưa hiệu đính và sẽ hiển thị ngay cho mọi người đã đăng nhập.
             </label>
             <div className="clp-actions">
               <button

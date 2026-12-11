@@ -223,7 +223,7 @@ export function PublicationPanel({
                     disabled={(proofs[source.publicId] || '').trim().length < 20}
                     onClick={() => void run(() => rights(source, 'DENIED'))}
                   >
-                    Chặn nguồn (ẩn khỏi người học)
+                    Chặn nguồn (ẩn khỏi tra cứu)
                   </button>
                 )}
               </details>
@@ -242,7 +242,7 @@ export function PublicationPanel({
                 checked={reviewed}
                 onChange={(e) => setReviewed(e.target.checked)}
               />{' '}
-              Tôi đã rà soát toàn bộ nội dung nhóm và xác nhận đủ điều kiện phục vụ người học.
+              Tôi đã rà soát toàn bộ nội dung nhóm và xác nhận nội dung đã được hiệu đính.
             </label>
             <label className="dict-confirm">
               <input
