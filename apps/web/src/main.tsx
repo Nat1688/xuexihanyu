@@ -2,10 +2,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { App } from './App';
-import './index.css';
-import './ink.css';
 import './assets/fonts/fonts.css';
-import './cultural-theme.css';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/components.css';
+import './styles/layout.css';
 import { initializeVietnameseUi } from './ui-vi';
 
 initializeVietnameseUi();

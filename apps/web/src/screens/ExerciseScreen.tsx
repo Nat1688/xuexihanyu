@@ -152,7 +152,11 @@ export function ExerciseScreen({
       ) : null}
       <h1 id="exercise-heading">Bài tập</h1>
 
-      {loading ? <p role="status">Đang tải bài tập…</p> : null}
+      {loading ? (
+        <p role="status" className="clp-loading">
+          Đang tải bài tập…
+        </p>
+      ) : null}
 
       {error ? (
         <p className="clp-error" role="alert">

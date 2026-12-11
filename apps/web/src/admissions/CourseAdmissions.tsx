@@ -39,7 +39,9 @@ export function CourseAdmissions({ onExpired }: { onExpired: () => void }) {
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {state.status === 'loading' ? (
-        <p role="status">Đang tải khóa học…</p>
+        <p role="status" className="clp-loading">
+          Đang tải khóa học…
+        </p>
       ) : state.status === 'error' ? (
         <div role="alert">
           {message(state.error)} <button onClick={refresh}>Thử lại</button>
@@ -155,7 +157,9 @@ export function AdmissionReviews({
         Tải lại danh sách
       </button>
       {state.status === 'loading' ? (
-        <p role="status">Đang tải yêu cầu…</p>
+        <p role="status" className="clp-loading">
+          Đang tải yêu cầu…
+        </p>
       ) : state.status === 'error' ? (
         <p role="alert">{message(state.error)}</p>
       ) : (

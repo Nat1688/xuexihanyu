@@ -2,7 +2,7 @@ import type { DictionaryMode } from '../dictionary/Dictionary';
 import { CourseAdmissions } from '../admissions/CourseAdmissions';
 import { PublishedLesson } from '../curriculum/Lesson';
 import type { ClassAssignment } from '../api/classrooms';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ApiError, studentApi, type ResultView, type ExerciseView } from '../api/client';
 import { classroomApi, classroomError } from '../api/classrooms';
 import { useResource } from '../teacher/useResource';
@@ -11,7 +11,7 @@ import { displayNumber } from '../ui-vi';
 import { WorkspaceBrand } from '../WorkspaceBrand';
 import { TeacherNavIcon } from '../teacher/TeacherNavIcon';
 import { StudentDashboard } from './StudentDashboard';
-import { InkArtwork } from '../InkArtwork';
+import { useWorkspaceMenu } from '../ui/WorkspaceMenu';
 import { Flashcards } from '../flashcards/Flashcards';
 
 function stored(key: string): string | null {
@@ -57,7 +57,14 @@ export function StudentWorkspace({
   onTools,
   onResumeExercise,
   onDictionary,
+  overlay,
+  overlayKey = null,
+  onCloseOverlay,
 }: {
+  /** Dictionary or learning tools rendered inside the workspace frame (presentation only). */
+  overlay?: ReactNode;
+  overlayKey?: string | null;
+  onCloseOverlay?: () => void;
   onDictionary?: (mode: DictionaryMode) => void;
   onResumeExercise?: () => void;
   onTools?: () => void;
@@ -71,6 +78,7 @@ export function StudentWorkspace({
   const [tab, setTab] = useState<Tab>('overview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const menu = useWorkspaceMenu();
   async function logout() {
     if (busy) return;
     setBusy(true);
@@ -86,17 +94,23 @@ export function StudentWorkspace({
   }
   return (
     <section className="student-workspace ink-student">
-      <aside className="ink-student-sidebar">
-        <WorkspaceBrand />
-        <nav className="ink-student-nav" aria-label="Điều hướng học viên">
+      <aside className={`ink-student-sidebar ${menu.sidebarClass}`}>
+        <div className="ink-sidebar-top">
+          <WorkspaceBrand />
+          {menu.button}
+        </div>
+        <nav className="ink-student-nav" aria-label="Điều hướng học viên" {...menu.navProps}>
           {tabs.map(([id, label]) => (
             <button
               className={tab === id ? 'tw-nav active' : 'tw-nav'}
               key={id}
               disabled={busy}
               aria-pressed={tab === id}
-              aria-current={tab === id ? 'page' : undefined}
-              onClick={() => setTab(id)}
+              aria-current={tab === id && !overlayKey ? 'page' : undefined}
+              onClick={() => {
+                onCloseOverlay?.();
+                setTab(id);
+              }}
             >
               <TeacherNavIcon name={icons[id]} />
               <span>{label}</span>
@@ -104,13 +118,19 @@ export function StudentWorkspace({
           ))}
           {onDictionary ? (
             <>
-              <button className="tw-nav" disabled={busy} onClick={() => onDictionary('reference')}>
+              <button
+                className="tw-nav"
+                disabled={busy}
+                aria-current={overlayKey === 'reference' ? 'page' : undefined}
+                onClick={() => onDictionary('reference')}
+              >
                 <TeacherNavIcon name="dictionary" />
                 <span>Từ điển</span>
               </button>
               <button
                 className="tw-nav"
                 disabled={busy}
+                aria-current={overlayKey === 'specialties' ? 'page' : undefined}
                 onClick={() => onDictionary('specialties')}
               >
                 <TeacherNavIcon name="specialties" />
@@ -124,20 +144,26 @@ export function StudentWorkspace({
               className="tw-nav"
               data-learning-tools-trigger
               disabled={busy}
+              aria-current={overlayKey === 'tools' ? 'page' : undefined}
               onClick={onTools}
             >
               <TeacherNavIcon name="tools" />
               <span>Công cụ học tập</span>
             </button>
           ) : null}
-          <button className="tw-nav" disabled={busy} onClick={onSelfStudy}>
+          <button
+            className="tw-nav"
+            disabled={busy}
+            onClick={() => {
+              onCloseOverlay?.();
+              onSelfStudy();
+            }}
+          >
             <TeacherNavIcon name="selfStudy" />
             <span>Tự học</span>
           </button>
         </nav>
-        <div className="ink-student-profile">
-          <span className="ink-eyebrow">Không gian học viên</span>
-          <p className="clp-muted">Từng bài học nhỏ. Một hành trình dài.</p>
+        <div className="ink-student-profile" {...menu.profileProps}>
           <button
             className="clp-button clp-button--secondary"
             disabled={busy}
@@ -147,66 +173,72 @@ export function StudentWorkspace({
           </button>
         </div>
       </aside>
-      <div className="ink-student-content">
-        <header className="ink-student-heading">
-          <p className="ink-eyebrow">Học tiếng Trung cùng XueXiHanyu</p>
-          <h1>Không gian học viên</h1>
-          <p className="ink-motto">
-            <span>Mỗi ngày, hiểu thêm một chút.</span>
-            <InkArtwork />
+      <div className="ink-student-content" inert={menu.contentInert}>
+        {error ? (
+          <p role="alert" className="clp-error">
+            {error}
           </p>
-        </header>
-        {error ? <p role="alert">{error}</p> : null}
-        {onResumeExercise ? (
-          <aside className="ink-resume-notice">
-            <div>
-              <strong>Bạn có bài tập đang làm dở</strong>
-              <p>
-                Tiếp tục cùng bài tập; hệ thống sẽ kiểm tra và khôi phục kết quả nếu bạn đã nộp.
-              </p>
-            </div>
-            <button className="clp-button" disabled={busy} onClick={onResumeExercise}>
-              Tiếp tục bài đang làm
-            </button>
-          </aside>
         ) : null}
-        {tab === 'overview' ? (
-          <StudentDashboard
-            onFlashcards={() => setTab('flashcards')}
-            onExpired={onExpired}
-            onAssignments={() => setTab('assignments')}
-            onClasses={() => setTab('classes')}
-            onCourses={() => setTab('courses')}
-            onProgress={() => setTab('progress')}
-            onResult={async (id) => {
-              if (busy) return;
-              setBusy(true);
-              setError('');
-              try {
-                onResult?.(await studentApi.result(id));
-              } catch (err) {
-                if (err instanceof ApiError && err.status === 401) onExpired();
-                else setError(classroomError(err));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          />
-        ) : tab === 'flashcards' ? (
-          <Flashcards onExpired={onExpired} onOverview={() => setTab('overview')} />
-        ) : tab === 'courses' ? (
-          <CourseAdmissions onExpired={onExpired} />
-        ) : (
-          <StudentSection
-            key={tab}
-            tab={tab}
-            onResult={onResult}
-            resumeKey={resumeKey}
-            onExpired={onExpired}
-            onExercise={onExercise}
-            onBusy={setBusy}
-          />
-        )}
+
+        {overlay}
+        <div hidden={Boolean(overlay)}>
+          <header className="ink-student-heading">
+            <div>
+              <h1>Không gian học viên</h1>
+              {tab === 'overview' ? <p>Mỗi ngày, hiểu thêm một chút.</p> : null}
+            </div>
+          </header>
+          {onResumeExercise ? (
+            <aside className="ink-resume-notice">
+              <div>
+                <strong>Bạn có bài tập đang làm dở</strong>
+                <p>
+                  Tiếp tục cùng bài tập; hệ thống sẽ kiểm tra và khôi phục kết quả nếu bạn đã nộp.
+                </p>
+              </div>
+              <button className="clp-button" disabled={busy} onClick={onResumeExercise}>
+                Tiếp tục bài đang làm
+              </button>
+            </aside>
+          ) : null}
+          {tab === 'overview' ? (
+            <StudentDashboard
+              onFlashcards={() => setTab('flashcards')}
+              onExpired={onExpired}
+              onAssignments={() => setTab('assignments')}
+              onClasses={() => setTab('classes')}
+              onCourses={() => setTab('courses')}
+              onProgress={() => setTab('progress')}
+              onResult={async (id) => {
+                if (busy) return;
+                setBusy(true);
+                setError('');
+                try {
+                  onResult?.(await studentApi.result(id));
+                } catch (err) {
+                  if (err instanceof ApiError && err.status === 401) onExpired();
+                  else setError(classroomError(err));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            />
+          ) : tab === 'flashcards' ? (
+            <Flashcards onExpired={onExpired} onOverview={() => setTab('overview')} />
+          ) : tab === 'courses' ? (
+            <CourseAdmissions onExpired={onExpired} />
+          ) : (
+            <StudentSection
+              key={tab}
+              tab={tab}
+              onResult={onResult}
+              resumeKey={resumeKey}
+              onExpired={onExpired}
+              onExercise={onExercise}
+              onBusy={setBusy}
+            />
+          )}
+        </div>
       </div>
     </section>
   );
@@ -262,7 +294,11 @@ function StudentSection({
   const state =
     tab === 'classes' ? classes.state : tab === 'assignments' ? assignments.state : progress.state;
   if (tab !== 'join' && state.status === 'loading')
-    return <p role="status">Đang tải dữ liệu lớp học…</p>;
+    return (
+      <p role="status" className="clp-loading">
+        Đang tải dữ liệu lớp học…
+      </p>
+    );
   if (tab !== 'join' && state.status === 'error')
     return (
       <div role="alert">
@@ -281,7 +317,11 @@ function StudentSection({
   if (reading)
     return (
       <>
-        {error ? <p role="alert">{error}</p> : null}
+        {error ? (
+          <p role="alert" className="clp-error">
+            {error}
+          </p>
+        ) : null}
         <PublishedLesson
           id={reading.lessonId}
           resumeKey={resumeKey ? `${resumeKey}:${reading.assignmentId}:position` : undefined}
@@ -450,7 +490,11 @@ function StudentSection({
       ) : null}
       {busy ? <p role="status">Đang xử lý, vui lòng chờ…</p> : null}
       {notice ? <p role="status">{notice}</p> : null}
-      {error ? <p role="alert">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="clp-error">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

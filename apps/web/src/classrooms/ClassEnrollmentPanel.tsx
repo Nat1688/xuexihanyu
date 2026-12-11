@@ -56,7 +56,11 @@ export function ClassEnrollmentPanel({
     <section className="tw-panel" aria-label="Mời học viên">
       <h2>Mời học viên vào lớp</h2>
       <p>Chỉ chia sẻ mã với học viên bạn muốn mời. Mã được hiển thị một lần sau khi tạo.</p>
-      {resource.state.status === 'loading' ? <p role="status">Đang tải trạng thái mã…</p> : null}
+      {resource.state.status === 'loading' ? (
+        <p role="status" className="clp-loading">
+          Đang tải trạng thái mã…
+        </p>
+      ) : null}
       {resource.state.status === 'error' ? (
         <p role="alert">
           {classroomError(resource.state.error)} <button onClick={resource.refresh}>Thử lại</button>

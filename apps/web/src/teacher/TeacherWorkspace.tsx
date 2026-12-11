@@ -4,7 +4,8 @@ import { TeacherNavIcon } from './TeacherNavIcon';
 import { WorkspaceBrand } from '../WorkspaceBrand';
 import { AdmissionReviews } from '../admissions/CourseAdmissions';
 import { Curriculum } from '../curriculum/Curriculum';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useWorkspaceMenu } from '../ui/WorkspaceMenu';
 import { ApiError, studentApi, type Principal } from '../api/client';
 import { teacherApi, type TeacherClass, type RosterStudent } from '../api/teacher';
 import { canTeach, teacherError } from './model';
@@ -32,7 +33,14 @@ export function TeacherWorkspace({
   onBusyChange,
   onTools,
   onDictionary,
+  overlay,
+  overlayKey = null,
+  onCloseOverlay,
 }: {
+  /** Dictionary or learning tools rendered inside the workspace frame (presentation only). */
+  overlay?: ReactNode;
+  overlayKey?: string | null;
+  onCloseOverlay?: () => void;
   onDictionary?: (mode: DictionaryMode) => void;
   onTools?: () => void;
   principal: Principal;
@@ -48,9 +56,17 @@ export function TeacherWorkspace({
   useEffect(() => {
     onBusyChange(createBusy || dirty);
   }, [createBusy, dirty, onBusyChange]);
+  const menu = useWorkspaceMenu();
   function navigate(next: Page) {
+    // UI-TASTE-01: with an overlay open, choosing the page underneath only closes the overlay;
+    // the page, its selection and any unsaved draft stay exactly as they were.
+    if (overlayKey && next.view === page.view) {
+      onCloseOverlay?.();
+      return false;
+    }
     if (dirty && !window.confirm('Bạn có thay đổi chưa lưu. Rời trình soạn bài?')) return false;
     setDirty(false);
+    onCloseOverlay?.();
     if (next.view === 'curriculum' && page.view === 'curriculum')
       setCurriculumKey((value) => value + 1);
     setPage(next);
@@ -82,20 +98,23 @@ export function TeacherWorkspace({
       aria-busy={createBusy}
       style={{ minWidth: 0 }}
     >
-      <aside className="tw-sidebar">
-        <WorkspaceBrand />
-        <nav aria-label="Điều hướng giáo viên">
+      <aside className={`tw-sidebar ${menu.sidebarClass}`}>
+        <div className="ink-sidebar-top">
+          <WorkspaceBrand />
+          {menu.button}
+        </div>
+        <nav aria-label="Điều hướng giáo viên" {...menu.navProps}>
           <button
-            className={page.view === 'dashboard' ? 'tw-nav active' : 'tw-nav'}
-            aria-current={page.view === 'dashboard' ? 'page' : undefined}
+            className={page.view === 'dashboard' && !overlayKey ? 'tw-nav active' : 'tw-nav'}
+            aria-current={page.view === 'dashboard' && !overlayKey ? 'page' : undefined}
             onClick={() => navigate({ view: 'dashboard' })}
           >
             <TeacherNavIcon name="dashboard" />
             <span>Tổng quan</span>
           </button>
           <button
-            className={page.view === 'curriculum' ? 'tw-nav active' : 'tw-nav'}
-            aria-current={page.view === 'curriculum' ? 'page' : undefined}
+            className={page.view === 'curriculum' && !overlayKey ? 'tw-nav active' : 'tw-nav'}
+            aria-current={page.view === 'curriculum' && !overlayKey ? 'page' : undefined}
             onClick={() => {
               if (navigate({ view: 'curriculum' })) setReturnClass(null);
             }}
@@ -104,16 +123,16 @@ export function TeacherWorkspace({
             <span>Khóa học & bài học</span>
           </button>
           <button
-            className={page.view === 'assign' ? 'tw-nav active' : 'tw-nav'}
-            aria-current={page.view === 'assign' ? 'page' : undefined}
+            className={page.view === 'assign' && !overlayKey ? 'tw-nav active' : 'tw-nav'}
+            aria-current={page.view === 'assign' && !overlayKey ? 'page' : undefined}
             onClick={() => navigate({ view: 'assign' })}
           >
             <TeacherNavIcon name="assign" />
             <span>Giao bài</span>
           </button>
           <button
-            className={page.view === 'admissions' ? 'tw-nav active' : 'tw-nav'}
-            aria-current={page.view === 'admissions' ? 'page' : undefined}
+            className={page.view === 'admissions' && !overlayKey ? 'tw-nav active' : 'tw-nav'}
+            aria-current={page.view === 'admissions' && !overlayKey ? 'page' : undefined}
             onClick={() => navigate({ view: 'admissions' })}
           >
             <TeacherNavIcon name="admissions" />
@@ -124,6 +143,7 @@ export function TeacherWorkspace({
               <button
                 className="tw-nav"
                 disabled={createBusy || dirty}
+                aria-current={overlayKey === 'reference' ? 'page' : undefined}
                 onClick={() => onDictionary('reference')}
               >
                 <TeacherNavIcon name="dictionary" />
@@ -132,6 +152,7 @@ export function TeacherWorkspace({
               <button
                 className="tw-nav"
                 disabled={createBusy || dirty}
+                aria-current={overlayKey === 'specialties' ? 'page' : undefined}
                 onClick={() => onDictionary('specialties')}
               >
                 <TeacherNavIcon name="specialties" />
@@ -141,6 +162,7 @@ export function TeacherWorkspace({
                 <button
                   className="tw-nav"
                   disabled={createBusy || dirty}
+                  aria-current={overlayKey === 'admin' ? 'page' : undefined}
                   onClick={() => onDictionary('admin')}
                 >
                   <TeacherNavIcon name="dictionary" />
@@ -150,13 +172,19 @@ export function TeacherWorkspace({
             </>
           ) : null}
           {onTools ? (
-            <button type="button" className="tw-nav" data-learning-tools-trigger onClick={onTools}>
+            <button
+              type="button"
+              className="tw-nav"
+              data-learning-tools-trigger
+              aria-current={overlayKey === 'tools' ? 'page' : undefined}
+              onClick={onTools}
+            >
               <TeacherNavIcon name="tools" />
               <span>Công cụ học tập</span>
             </button>
           ) : null}
         </nav>
-        <div className="tw-profile">
+        <div className="tw-profile" {...menu.profileProps}>
           <strong>{principal.displayName || principal.login}</strong>
           <small>{principal.roles.includes('ADMIN') ? 'Quản trị viên' : 'Giáo viên'}</small>
           <button
@@ -168,90 +196,93 @@ export function TeacherWorkspace({
           </button>
         </div>
       </aside>
-      <div className="tw-content">
+      <div className="tw-content" inert={menu.contentInert}>
         {logoutError ? (
           <p role="alert" className="clp-error">
             {logoutError} Bạn chưa đăng xuất.
           </p>
         ) : null}
-        {page.view !== 'dashboard' &&
-        page.view !== 'curriculum' &&
-        page.view !== 'assign' &&
-        page.view !== 'admissions' ? (
-          <nav className="tw-breadcrumb" aria-label="Đường dẫn điều hướng">
-            <button onClick={() => navigate({ view: 'dashboard' })}>Tất cả lớp học</button>
-            <span aria-hidden="true">/</span>
-            {page.view === 'student' ? (
-              <button onClick={() => setPage({ view: 'class', klass: page.klass })}>
-                {page.klass.title}
-              </button>
-            ) : (
-              <span>{page.klass.title}</span>
-            )}
-          </nav>
-        ) : null}
-        {page.view === 'admissions' ? (
-          <AdmissionReviews onExpired={onExpired} onBusyChange={busyChanged} />
-        ) : null}
-        {page.view === 'curriculum' ? (
-          <Curriculum
-            key={curriculumKey}
-            onExpired={onExpired}
-            onDirtyChange={setDirty}
-            onBusyChange={busyChanged}
-            onAssign={() =>
-              navigate(returnClass ? { view: 'class', klass: returnClass } : { view: 'assign' })
-            }
-          />
-        ) : null}
-        {page.view === 'assign' ? (
-          <AssignmentClassPicker
-            onExpired={onExpired}
-            onAuthor={() => {
-              setReturnClass(null);
-              navigate({ view: 'curriculum' });
-            }}
-            onOpen={(klass) => setPage({ view: 'class', klass })}
-          />
-        ) : null}
-        {page.view === 'dashboard' ? (
-          <Dashboard
-            onExpired={onExpired}
-            onAuthor={() => {
-              if (navigate({ view: 'curriculum' })) setReturnClass(null);
-            }}
-            onReview={() => navigate({ view: 'admissions' })}
-            onAssign={() => navigate({ view: 'assign' })}
-            onBusyChange={busyChanged}
-            onOpen={(klass) => setPage({ view: 'class', klass })}
-          />
-        ) : null}
-        {page.view === 'class' ? (
-          <ClassDetail
-            key={page.klass.classId}
-            klass={page.klass}
-            onExpired={onExpired}
-            onAuthor={() => {
-              setReturnClass(page.klass);
-              navigate({ view: 'curriculum' });
-            }}
-            onBusyChange={busyChanged}
-            onOpen={(student) => setPage({ view: 'student', klass: page.klass, student })}
-          />
-        ) : null}
-        {page.view === 'student' ? (
-          <StudentPage
-            key={`${page.klass.classId}/${page.student.studentId}`}
-            classId={page.klass.classId}
-            studentId={page.student.studentId}
-            onBusyChange={busyChanged}
-            onAuthor={() => {
-              setReturnClass(page.klass);
-              navigate({ view: 'curriculum' });
-            }}
-            onExpired={onExpired}
-          />
-        ) : null}
+        {overlay}
+        <div hidden={Boolean(overlay)}>
+          {page.view !== 'dashboard' &&
+          page.view !== 'curriculum' &&
+          page.view !== 'assign' &&
+          page.view !== 'admissions' ? (
+            <nav className="tw-breadcrumb" aria-label="Đường dẫn điều hướng">
+              <button onClick={() => navigate({ view: 'dashboard' })}>Tất cả lớp học</button>
+              <span aria-hidden="true">/</span>
+              {page.view === 'student' ? (
+                <button onClick={() => setPage({ view: 'class', klass: page.klass })}>
+                  {page.klass.title}
+                </button>
+              ) : (
+                <span>{page.klass.title}</span>
+              )}
+            </nav>
+          ) : null}
+          {page.view === 'admissions' ? (
+            <AdmissionReviews onExpired={onExpired} onBusyChange={busyChanged} />
+          ) : null}
+          {page.view === 'curriculum' ? (
+            <Curriculum
+              key={curriculumKey}
+              onExpired={onExpired}
+              onDirtyChange={setDirty}
+              onBusyChange={busyChanged}
+              onAssign={() =>
+                navigate(returnClass ? { view: 'class', klass: returnClass } : { view: 'assign' })
+              }
+            />
+          ) : null}
+          {page.view === 'assign' ? (
+            <AssignmentClassPicker
+              onExpired={onExpired}
+              onAuthor={() => {
+                setReturnClass(null);
+                navigate({ view: 'curriculum' });
+              }}
+              onOpen={(klass) => setPage({ view: 'class', klass })}
+            />
+          ) : null}
+          {page.view === 'dashboard' ? (
+            <Dashboard
+              onExpired={onExpired}
+              onAuthor={() => {
+                if (navigate({ view: 'curriculum' })) setReturnClass(null);
+              }}
+              onReview={() => navigate({ view: 'admissions' })}
+              onAssign={() => navigate({ view: 'assign' })}
+              onBusyChange={busyChanged}
+              onOpen={(klass) => setPage({ view: 'class', klass })}
+            />
+          ) : null}
+          {page.view === 'class' ? (
+            <ClassDetail
+              key={page.klass.classId}
+              klass={page.klass}
+              onExpired={onExpired}
+              onAuthor={() => {
+                setReturnClass(page.klass);
+                navigate({ view: 'curriculum' });
+              }}
+              onBusyChange={busyChanged}
+              onOpen={(student) => setPage({ view: 'student', klass: page.klass, student })}
+            />
+          ) : null}
+          {page.view === 'student' ? (
+            <StudentPage
+              key={`${page.klass.classId}/${page.student.studentId}`}
+              classId={page.klass.classId}
+              studentId={page.student.studentId}
+              onBusyChange={busyChanged}
+              onAuthor={() => {
+                setReturnClass(page.klass);
+                navigate({ view: 'curriculum' });
+              }}
+              onExpired={onExpired}
+            />
+          ) : null}
+        </div>
       </div>
     </fieldset>
   );

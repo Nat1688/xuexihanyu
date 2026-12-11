@@ -1,33 +1,38 @@
+/* LC-03 lesson preview reader: tables, exercise fieldsets and inputs use shared tokens. */
 #preview-heading ~ article table {
-  border-collapse: collapse;
   width: 100%;
+  border-collapse: collapse;
 }
 #preview-heading ~ article th,
 #preview-heading ~ article td {
+  padding: var(--sp-3);
+  border-bottom: var(--line);
   text-align: left;
-  padding: 0.65rem;
-  border-bottom: 1px solid #e2e8f0;
 }
 #preview-heading ~ article fieldset {
   min-width: 0;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.6rem;
-  padding: 1rem;
-  margin: 1.25rem 0 0.5rem;
+  margin: var(--sp-5) 0 var(--sp-2);
+  padding: var(--sp-4);
+  border: var(--line);
+  border-radius: var(--r-md);
 }
 #preview-heading ~ article input:not([type='radio']) {
   display: block;
-  box-sizing: border-box;
   width: 100%;
-  padding: 0.65rem;
-  margin: 0.5rem 0;
+  min-height: var(--control-h);
+  margin: var(--sp-2) 0;
+  padding: 10px var(--sp-3);
+  border: 1px solid var(--c-line-strong);
+  border-radius: var(--r-sm);
+  background: var(--c-surface);
 }
 #preview-heading ~ article button {
-  padding: 0.65rem 1rem;
-  cursor: pointer;
+  min-height: var(--control-h);
+  padding: 10px var(--sp-5);
 }
 #instruction-language {
-  padding: 0.5rem;
-  margin: 0.5rem;
   max-width: 100%;
+  min-height: var(--control-h);
+  margin: var(--sp-2);
+  padding: var(--sp-2);
 }

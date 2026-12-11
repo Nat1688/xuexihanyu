@@ -15,7 +15,7 @@ export function ResourceView<T>({
 }) {
   if (state.status === 'loading')
     return (
-      <div className="tw-empty" role="status">
+      <div className="clp-loading" role="status">
         Đang tải không gian làm việc…
       </div>
     );

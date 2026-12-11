@@ -52,6 +52,16 @@ async function step(name, fn) {
   console.log(`CORE-01 PASS: ${name}`);
 }
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+// UI-TASTE-01: below 1024px the workspace navigation sits behind the "Menu" button.
+async function navTo(page, name) {
+  const toggle = page.locator('.ink-menu-toggle');
+  if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
+    await toggle.click();
+  await page
+    .getByRole('navigation', { name: /^Điều hướng (học viên|giáo viên)$/ })
+    .getByRole('button', { name, exact: true })
+    .click();
+}
 async function free(port) {
   await new Promise((resolve, reject) => {
     const server = net.createServer();
@@ -478,7 +488,7 @@ async function main() {
         (await admissionCall(student, '/student/exercises/next', 'POST', {})).status,
         404,
       );
-      await student.getByRole('button', { name: 'Đăng ký khóa học', exact: true }).click();
+      await navTo(student, 'Đăng ký khóa học');
       await student.getByRole('button', { name: 'Xin tham gia khóa học', exact: true }).click();
       await student.getByText('Chờ duyệt', { exact: true }).first().waitFor();
       const catalog = (await admissionCall(student, '/admissions/courses')).body;
@@ -791,7 +801,7 @@ async function main() {
     'student sees assignment, reads lesson, reload resumes, responsive screenshots',
     async () => {
       await login(student, 'student.core');
-      await student.getByRole('button', { name: 'Bài được giao', exact: true }).click();
+      await navTo(student, 'Bài được giao');
       await visible(student, 'Bài 1 · Chào hỏi');
       await student.getByRole('button', { name: 'Mở bài học', exact: true }).click();
       await visible(student, '你好');
@@ -850,7 +860,7 @@ async function main() {
       await student.reload();
       await visible(student, '你好');
       await student.getByRole('button', { name: '← Bài được giao', exact: true }).click();
-      await student.getByRole('button', { name: 'Tiến độ', exact: true }).click();
+      await navTo(student, 'Tiến độ');
       await student.getByRole('button', { name: 'Xem kết quả', exact: true }).first().click();
       await student.getByRole('heading', { name: 'Kết quả', exact: true }).waitFor();
       assert.equal(await prisma.answerSubmission.count(), submitted.length);

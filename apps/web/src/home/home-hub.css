@@ -1,95 +1,91 @@
-/* HANNGU-01 public pages (home, tools, dictionary): one framed surface like the sign-in page.
-   A class, not :has(.home-hub), because the hidden home stays mounted under tools/dictionary. */
-body:has(.clp-shell--hub) {
-  background: var(--v5-coral);
-  padding-inline: 18px;
-}
+/* HANNGU-01 public pages (home, tools, dictionary) on the UI-TASTE-01 tokens.
+   Framed by a shell class, never by the home markup: the hidden home stays
+   mounted while tools or the dictionary are open. */
 .clp-shell--hub {
-  max-width: 1520px;
-  margin: 18px auto;
-  padding: 0;
-  border: 5px solid #ffb5a7;
-  border-radius: 36px;
-  background: var(--v5-cream);
-  overflow: clip;
-  box-shadow: var(--v5-shadow);
+  max-width: 1200px;
 }
 .clp-shell--hub > main {
-  padding: 22px 44px 40px;
+  padding-bottom: var(--sp-6);
 }
 .clp-shell--hub > main:has(> div:not([hidden]) > .home-hub) {
   padding-bottom: 0;
 }
-.clp-shell--hub .learning-tools > .tw-section-heading {
-  align-items: flex-start;
-  margin-bottom: 24px;
-}
-.clp-shell--hub .learning-tools > .tw-section-heading h1 {
-  margin-top: 6px;
-}
-.clp-shell--hub .dict-page.clp-card {
-  margin: 0;
-  max-width: none;
-}
+
 .home-hub-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--sp-4);
 }
 .home-hub-hero {
   text-align: center;
-  padding: clamp(20px, 4vw, 44px) 0 clamp(20px, 3vw, 36px);
+  padding: var(--sp-7) 0 var(--sp-6);
+}
+.home-hub-hero .cultural-intro {
+  max-width: 56ch;
+  margin-inline: auto;
 }
 .home-hub-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 20px;
+  gap: var(--sp-5);
 }
 .home-hub-card.clp-card {
+  position: relative;
   display: grid;
-  align-content: start;
+  grid-template-rows: auto auto 1fr auto;
   justify-items: start;
-  gap: 10px;
+  gap: var(--sp-3);
   margin: 0;
   max-width: none;
-  padding: 26px;
+  padding: var(--sp-5);
   text-align: left;
-  font: inherit;
-  color: var(--v5-ink);
-  text-decoration: none;
-  background: var(--v5-paper);
-  border: 1px solid var(--v5-line);
-  border-radius: 24px;
-  box-shadow: var(--v5-shadow);
+  color: var(--c-ink);
+  background: var(--c-surface);
+  border: var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
   transition:
-    transform 0.16s cubic-bezier(0.2, 0, 0, 1),
-    box-shadow 0.16s cubic-bezier(0.2, 0, 0, 1),
-    border-color 0.16s;
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
 }
 .home-hub-card.clp-card:hover {
   transform: translateY(-2px);
-  border-color: #e6b9a8;
-  box-shadow: 0 14px 34px #563d241c;
-}
-.home-hub-card.clp-card:active {
-  transform: translateY(0);
+  border-color: var(--c-line-strong);
+  box-shadow: var(--shadow-2);
 }
 .home-hub-card h2 {
-  margin: 4px 0 0;
-  font-size: 1.35rem;
-  line-height: 1.4;
+  margin: 0;
+  font-size: var(--fs-xl);
 }
 .home-hub-card p {
   margin: 0;
-  color: var(--v5-muted);
-  line-height: 1.6;
+  color: var(--c-muted);
+  line-height: var(--lh-body);
 }
-.home-hub-card {
-  position: relative;
+.home-hub-symbol {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-md);
+  background: var(--c-accent-soft);
+  color: var(--c-accent);
+  font-family: var(--font-zh);
+  font-size: 26px;
+  font-weight: var(--fw-bold);
+}
+.home-hub-card:nth-child(2) .home-hub-symbol {
+  background: var(--c-info-soft);
+  color: var(--c-info);
+}
+.home-hub-card:nth-child(3) .home-hub-symbol {
+  background: #e7f0ea;
+  color: var(--c-success);
 }
 .home-hub-card .clp-button {
-  margin-top: 8px;
+  margin-top: var(--sp-2);
 }
 /* The whole card answers the pointer; keyboard and screen readers get one real control. */
 .home-hub-action::after {
@@ -98,61 +94,51 @@ body:has(.clp-shell--hub) {
   inset: 0;
   border-radius: inherit;
 }
-.home-hub-symbol {
-  display: grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 14px;
-  background: #f9dfd5;
-  color: var(--v5-red);
-  font: 700 1.6rem/1 var(--v5-brand);
+/* Anchors never match .clp-button:hover:enabled, so give the link the same states. */
+a.home-hub-action {
+  text-decoration: none;
 }
-.home-hub-card:nth-child(2) .home-hub-symbol {
-  background: #e4eeea;
-  color: var(--v5-teal);
+a.home-hub-action:hover {
+  background: var(--c-accent-hover);
+  border-color: var(--c-accent-hover);
 }
-.home-hub-card:nth-child(3) .home-hub-symbol {
-  background: var(--v5-sage);
-  color: #285e4c;
+a.home-hub-action:active {
+  background: var(--c-accent-press);
+  border-color: var(--c-accent-press);
 }
 .home-hub .cultural-landmarks {
-  margin-top: 36px;
+  margin-top: var(--sp-6);
 }
-@media (max-width: 900px) {
+
+/* Tools and dictionary opened from the home page. */
+.clp-shell--hub .learning-tools > .tw-section-heading {
+  align-items: flex-start;
+  margin-bottom: var(--sp-5);
+}
+.clp-shell--hub .dict-page.clp-card {
+  margin: 0;
+  max-width: none;
+}
+.clp-shell:has(.ink-login) .learning-tool-entry.home-back {
+  justify-content: flex-start;
+  margin-bottom: 0;
+}
+
+@media (max-width: 1023px) {
   .home-hub-grid {
     grid-template-columns: 1fr;
   }
+  .home-hub-hero {
+    padding: var(--sp-6) 0 var(--sp-5);
+  }
 }
-@media (max-width: 760px) {
-  body:has(.clp-shell--hub) {
-    padding-inline: 6px;
-  }
-  .clp-shell--hub {
-    margin: 6px auto;
-    border-width: 3px;
-    border-radius: 24px;
-  }
-  .clp-shell--hub > main {
-    padding: 18px 20px 28px;
-  }
+@media (max-width: 640px) {
   .home-hub-card.clp-card {
-    padding: 20px;
-    border-radius: 20px;
+    padding: var(--sp-4);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .home-hub-card.clp-card {
     transition: none;
   }
-}
-.clp-shell:has(.ink-login) .learning-tool-entry.home-back {
-  float: left;
-  margin-bottom: 0;
-}
-
-/* Anchors never match .clp-button:hover:enabled, so give the link the same hover. */
-a.home-hub-action:hover {
-  background: var(--v5-red-hover);
-  box-shadow: 0 3px 0 #742722;
 }

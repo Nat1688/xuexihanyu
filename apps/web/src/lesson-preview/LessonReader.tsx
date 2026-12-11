@@ -112,7 +112,11 @@ export function LessonReader({ onBack }: { onBack: () => void }) {
           </button>
         </div>
       ) : null}
-      {!lesson && !error ? <p role="status">Đang tải bài…</p> : null}
+      {!lesson && !error ? (
+        <p role="status" className="clp-loading">
+          Đang tải bài…
+        </p>
+      ) : null}
       {lesson ? (
         <article lang={UI_LANGUAGE}>
           <h2 lang={language}>{lesson.title}</h2>

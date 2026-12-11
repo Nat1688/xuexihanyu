@@ -77,7 +77,7 @@ describe('HANNGU-01 public page frame', () => {
       '',
     );
     expect(css).not.toMatch(/:has\(\.home-hub\)/);
-    expect(css).toMatch(/\.clp-shell--hub > main \{\s*padding:/);
+    expect(css).toMatch(/\.clp-shell--hub > main \{\s*padding-bottom:/);
     const app = readFileSync(join(__dirname, '../src/App.tsx'), 'utf8');
     expect(app).toContain("'clp-shell clp-shell--hub'");
   });

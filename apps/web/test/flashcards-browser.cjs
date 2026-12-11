@@ -249,6 +249,10 @@ async function step(name, action) {
   async function fresh() {
     await page.reload();
     await page.getByRole('heading', { name: 'Tổng quan học tập', exact: true }).waitFor();
+    // UI-TASTE-01: below 1024px the student navigation sits behind the "Menu" button.
+    const toggle = page.locator('.ink-menu-toggle');
+    if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false')
+      await toggle.click();
     await nav().click();
     await setup();
   }

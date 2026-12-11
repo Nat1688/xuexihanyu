@@ -1,6 +1,5 @@
-import { Dictionary, type DictionaryMode } from './dictionary/Dictionary';
+import type { DictionaryMode } from './dictionary/Dictionary';
 import { StudentReturn } from './StudentReturn';
-import { LearningTools } from './learning-tools/LearningTools';
 import { HomeHub } from './home/HomeHub';
 import { takeHanNguReturn as takeStoredReturn } from './home/han-ngu-return';
 /**
@@ -15,10 +14,10 @@ import { takeHanNguReturn as takeStoredReturn } from './home/han-ngu-return';
  * All privileged calls are independently authorised server-side.
  */
 import { studentError, ui } from './ui-vi';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, studentApi, type Principal, type ResultView } from './api/client';
-import { ExerciseScreen, type ExerciseDraft } from './screens/ExerciseScreen';
+import type { ExerciseDraft } from './screens/ExerciseScreen';
 import {
   forgetExercise,
   isExercisePaused,
@@ -29,11 +28,28 @@ import {
 import { LoginScreen } from './screens/LoginScreen';
 import { ResultScreen } from './screens/ResultScreen';
 import { TodayScreen } from './screens/TodayScreen';
-import { TeacherWorkspace } from './teacher/TeacherWorkspace';
 import { canStudy, canTeach } from './teacher/model';
-import { LessonReader } from './lesson-preview/LessonReader';
 import { PreviewEntry } from './lesson-preview/PreviewEntry';
-import { StudentWorkspace } from './classrooms/StudentWorkspace';
+
+// UI-TASTE-01: role- and screen-specific code loads on demand (no behaviour change).
+const TeacherWorkspace = lazy(() =>
+  import('./teacher/TeacherWorkspace').then((m) => ({ default: m.TeacherWorkspace })),
+);
+const StudentWorkspace = lazy(() =>
+  import('./classrooms/StudentWorkspace').then((m) => ({ default: m.StudentWorkspace })),
+);
+const Dictionary = lazy(() =>
+  import('./dictionary/Dictionary').then((m) => ({ default: m.Dictionary })),
+);
+const LearningTools = lazy(() =>
+  import('./learning-tools/LearningTools').then((m) => ({ default: m.LearningTools })),
+);
+const LessonReader = lazy(() =>
+  import('./lesson-preview/LessonReader').then((m) => ({ default: m.LessonReader })),
+);
+const ExerciseScreen = lazy(() =>
+  import('./screens/ExerciseScreen').then((m) => ({ default: m.ExerciseScreen })),
+);
 
 type Step =
   | { view: 'boot' }
@@ -133,6 +149,8 @@ export function App() {
     setTeacherBusy(false);
     setNextError(null);
     setDictionaryMode(null);
+    // UI-TASTE-01: overlays now sit inside the workspace, so logout can happen with tools open.
+    setToolsOpen(false);
     setStep({ view: 'login' });
   }, []);
 
@@ -178,8 +196,35 @@ export function App() {
   const currentDraft =
     step.view === 'exercise' ? (drafts.current[step.sessionId] ??= {}) : undefined;
   const inWorkspace = step.view === 'teacher' || step.view === 'student';
-  const openDictionary = useCallback(() => {
+  const closeTools = () => {
+    setToolsOpen(false);
+    setDictionaryMode(null);
+    // Return focus to a trigger the user can see; on mobile the nav copy is collapsed.
+    requestAnimationFrame(() => {
+      const visible = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          '[data-learning-tools-trigger], .ink-menu-toggle',
+        ),
+      ].find((el) => el.getClientRects().length > 0);
+      visible?.focus();
+    });
+  };
+  const openDictionary = (mode: DictionaryMode) => {
+    setToolsOpen(false);
+    setDictionaryMode(mode);
+  };
+  const openTools = () => {
+    setDictionaryMode(null);
+    setToolsOpen(true);
+  };
+  const closeOverlay = () => {
+    setToolsOpen(false);
+    setDictionaryMode(null);
+  };
+  /** Home and the Hán ngữ page: the dictionary needs a session, so visitors sign in first. */
+  const openHubDictionary = useCallback(() => {
     if (principal) {
+      setToolsOpen(false);
       setDictionaryMode('reference');
     } else {
       pendingDictionary.current = true;
@@ -195,8 +240,7 @@ export function App() {
         setDictionaryMode(null);
         setToolsOpen(true);
       } else if (link === 'dictionary') {
-        setToolsOpen(false);
-        openDictionary();
+        openHubDictionary();
       } else if (link === 'login') {
         if (principal) takeHanNguReturn();
         setToolsOpen(false);
@@ -206,7 +250,35 @@ export function App() {
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
-  }, [step.view, teacherBusy, exerciseBusy, principal, openDictionary]);
+  }, [step.view, teacherBusy, exerciseBusy, principal, openHubDictionary]);
+  const onHome = step.view === 'home';
+  const backLabel = onHome ? '← Trang chủ' : undefined;
+  const loadingFallback = (
+    <p role="status" className="clp-loading">
+      {ui.common.loading}
+    </p>
+  );
+  // Overlays suspend in their own boundary so the workspace underneath is never hidden.
+  const toolsView = toolsOpen ? (
+    <Suspense fallback={loadingFallback}>
+      <LearningTools onClose={closeTools} closeLabel={backLabel} />
+    </Suspense>
+  ) : null;
+  const dictionaryView =
+    dictionaryMode && principal ? (
+      <Suspense fallback={loadingFallback}>
+        <Dictionary
+          key={dictionaryMode}
+          mode={dictionaryMode}
+          closeLabel={backLabel}
+          onExpired={toLogin}
+          onClose={() => setDictionaryMode(null)}
+        />
+      </Suspense>
+    ) : null;
+  // Inside a workspace the overlay keeps the sidebar; elsewhere it replaces the page.
+  const workspaceOverlay = inWorkspace ? (toolsView ?? dictionaryView) : null;
+  const overlayKey = !inWorkspace ? null : toolsOpen ? 'tools' : dictionaryMode;
 
   return (
     <>
@@ -217,23 +289,18 @@ export function App() {
         className={
           step.view === 'teacher' || step.view === 'student'
             ? 'clp-shell tw-shell'
-            : step.view === 'home'
+            : onHome
               ? 'clp-shell clp-shell--hub'
               : 'clp-shell'
         }
       >
         <header
-          className={inWorkspace && !toolsOpen ? 'clp-header--teacher' : undefined}
+          className={inWorkspace ? 'clp-header--teacher' : undefined}
           hidden={
-            step.view === 'home' ||
-            (inWorkspace &&
-              !toolsOpen &&
-              !(principal && canTeach(principal) && canStudy(principal)))
+            onHome || (inWorkspace && !(principal && canTeach(principal) && canStudy(principal)))
           }
         >
-          <p className="clp-muted" style={{ margin: 0 }} hidden={inWorkspace && !toolsOpen}>
-            {ui.app.title}
-          </p>
+          <p hidden={inWorkspace || step.view === 'login'}>{ui.app.title}</p>
           {principal && canTeach(principal) && canStudy(principal) ? (
             <nav className="clp-actions" aria-label="Chuyển không gian học tập">
               <button
@@ -256,193 +323,185 @@ export function App() {
           ) : null}
         </header>
         <main id="clp-main" tabIndex={-1}>
-          {!toolsOpen &&
-          step.view !== 'teacher' &&
-          step.view !== 'student' &&
-          step.view !== 'home' ? (
-            <p className="learning-tool-entry">
-              <button
-                type="button"
-                className="clp-button clp-button--secondary"
-                data-learning-tools-trigger
-                disabled={exerciseBusy}
-                onClick={() => setToolsOpen(true)}
-              >
-                Công cụ học tập
-              </button>
-            </p>
-          ) : null}
-          {toolsOpen ? (
-            <LearningTools
-              closeLabel={step.view === 'home' ? '← Trang chủ' : undefined}
-              onClose={() => {
-                setToolsOpen(false);
-                setDictionaryMode(null);
-                requestAnimationFrame(() =>
-                  document
-                    .querySelector<HTMLButtonElement>('[data-learning-tools-trigger]')
-                    ?.focus(),
-                );
-              }}
-            />
-          ) : null}
-          {dictionaryMode && principal ? (
-            <Dictionary
-              key={dictionaryMode}
-              mode={dictionaryMode}
-              closeLabel={step.view === 'home' ? '← Trang chủ' : undefined}
-              onExpired={toLogin}
-              onClose={() => setDictionaryMode(null)}
-            />
-          ) : null}
-          <div hidden={toolsOpen || dictionaryMode !== null}>
-            {step.view === 'boot' ? <p role="status">{ui.common.loading}</p> : null}
-
-            {step.view === 'home' ? (
-              <HomeHub
-                signedIn={principal !== null}
-                workspaceLabel={
-                  principal
-                    ? canTeach(principal)
-                      ? 'Không gian giáo viên'
-                      : canStudy(principal)
-                        ? 'Lớp học của tôi'
-                        : null
-                    : null
-                }
-                onTools={() => setToolsOpen(true)}
-                onDictionary={openDictionary}
-                onLogin={() => setStep({ view: 'login' })}
-                onWorkspace={() => principal && setStep(workspaceFor(principal))}
-              />
-            ) : null}
-
-            {step.view === 'login' ? (
-              <>
-                <p className="learning-tool-entry home-back">
-                  <button
-                    type="button"
-                    className="clp-button clp-button--secondary"
-                    onClick={() => {
-                      pendingDictionary.current = false;
-                      takeHanNguReturn();
-                      setStep({ view: 'home' });
-                    }}
-                  >
-                    ← Trang chủ
-                  </button>
-                </p>
-                <LoginScreen
-                  onAuthenticated={(p) => {
-                    setPrincipal(p);
-                    const back = takeHanNguReturn();
-                    if (back) {
-                      window.location.assign(back);
-                      return;
-                    }
-                    if (pendingDictionary.current) {
-                      pendingDictionary.current = false;
-                      setStep({ view: 'home' });
-                      setDictionaryMode('reference');
-                    } else {
-                      setStep(workspaceFor(p));
-                    }
-                  }}
-                />
-              </>
-            ) : null}
-
-            {step.view === 'teacher' && principal ? (
-              <TeacherWorkspace
-                key={principal.publicId}
-                principal={principal}
-                onExpired={toLogin}
-                onDictionary={setDictionaryMode}
-                onTools={() => setToolsOpen(true)}
-                onBusyChange={setTeacherBusy}
-              />
-            ) : null}
-            {step.view === 'unauthorized' ? (
-              <p role="alert">
-                Tài khoản này chưa có quyền truy cập giao diện học viên hoặc giáo viên. Vui lòng
-                liên hệ quản trị viên.
+          <Suspense fallback={loadingFallback}>
+            {!toolsOpen &&
+            step.view !== 'teacher' &&
+            step.view !== 'student' &&
+            step.view !== 'login' &&
+            !onHome ? (
+              <p className="learning-tool-entry">
+                <button
+                  type="button"
+                  className="clp-button clp-button--secondary"
+                  data-learning-tools-trigger
+                  disabled={exerciseBusy}
+                  onClick={() => setToolsOpen(true)}
+                >
+                  Công cụ học tập
+                </button>
               </p>
             ) : null}
-
-            {step.view === 'today' && principal ? (
-              <>
-                <StudentReturn onClick={() => setStep({ view: 'student' })} />
-                <p>Tự học độc lập — không phải danh sách bài được giao theo lớp.</p>
-                <PreviewEntry onOpen={() => setStep({ view: 'lesson-preview' })} />
-                <TodayScreen
-                  principal={principal}
-                  onContinue={() => void requestNext()}
-                  onLoggedOut={toLogin}
-                />
-              </>
-            ) : null}
-            {step.view === 'student' && principal && canStudy(principal) ? (
-              <StudentWorkspace
-                onResumeExercise={
-                  recalledExercise(sessionStorage)
-                    ? () => {
-                        const id = recalledExercise(sessionStorage);
-                        if (id) {
-                          rememberExercise(sessionStorage, id);
-                          setStep({ view: 'exercise', sessionId: id });
-                        }
-                      }
-                    : undefined
-                }
-                onDictionary={setDictionaryMode}
-                onTools={() => setToolsOpen(true)}
-                accountId={principal.publicId}
-                onResult={onResult}
-                onExpired={toLogin}
-                onSelfStudy={() => setStep({ view: 'today' })}
-                onExercise={(exercise) => {
-                  rememberExercise(sessionStorage, exercise.sessionId);
-                  setStep({ view: 'exercise', sessionId: exercise.sessionId });
-                }}
-              />
-            ) : null}
-            {step.view === 'lesson-preview' && principal && canStudy(principal) ? (
-              <LessonReader onBack={() => setStep({ view: 'today' })} />
-            ) : null}
-
-            {step.view === 'exercise' ? (
-              <ExerciseScreen
-                key={step.sessionId}
-                draft={currentDraft}
-                sessionId={step.sessionId}
-                onResult={onResult}
-                onExpired={toLogin}
-                onUnavailable={exerciseUnavailable}
-                onBusyChange={setExerciseBusy}
-                onLeave={() => {
-                  pauseExercise(sessionStorage, step.sessionId);
-                  setStep({ view: 'student' });
-                }}
-              />
-            ) : null}
-
-            {step.view === 'result' ? (
-              <>
-                <StudentReturn onClick={() => setStep({ view: 'student' })} />
-                <p>
-                  Nút bài tiếp theo sử dụng hàng đợi tự học, không xác nhận hoàn thành bài được
-                  giao.
+            {inWorkspace ? null : toolsView}
+            {inWorkspace ? null : dictionaryView}
+            <div hidden={!inWorkspace && (toolsOpen || dictionaryMode !== null)}>
+              {step.view === 'boot' ? (
+                <p role="status" className="clp-loading">
+                  {ui.common.loading}
                 </p>
-                <ResultScreen
-                  result={step.result}
-                  onNext={() => void requestNext()}
-                  onToday={() => setStep({ view: 'today' })}
-                  nextBusy={nextBusy}
-                  nextError={nextError}
+              ) : null}
+
+              {onHome ? (
+                <HomeHub
+                  signedIn={principal !== null}
+                  workspaceLabel={
+                    principal
+                      ? canTeach(principal)
+                        ? 'Không gian giáo viên'
+                        : canStudy(principal)
+                          ? 'Lớp học của tôi'
+                          : null
+                      : null
+                  }
+                  onTools={openTools}
+                  onDictionary={openHubDictionary}
+                  onLogin={() => setStep({ view: 'login' })}
+                  onWorkspace={() => principal && setStep(workspaceFor(principal))}
                 />
-              </>
-            ) : null}
-          </div>
+              ) : null}
+
+              {step.view === 'login' ? (
+                <>
+                  <p className="learning-tool-entry home-back">
+                    <button
+                      type="button"
+                      className="clp-button clp-button--secondary"
+                      onClick={() => {
+                        pendingDictionary.current = false;
+                        takeHanNguReturn();
+                        setStep({ view: 'home' });
+                      }}
+                    >
+                      ← Trang chủ
+                    </button>
+                  </p>
+                  <LoginScreen
+                    onAuthenticated={(p) => {
+                      setPrincipal(p);
+                      const back = takeHanNguReturn();
+                      if (back) {
+                        window.location.assign(back);
+                        return;
+                      }
+                      if (pendingDictionary.current) {
+                        pendingDictionary.current = false;
+                        setStep({ view: 'home' });
+                        setDictionaryMode('reference');
+                      } else {
+                        setStep(workspaceFor(p));
+                      }
+                    }}
+                  />
+                </>
+              ) : null}
+
+              {step.view === 'teacher' && principal ? (
+                <TeacherWorkspace
+                  key={principal.publicId}
+                  principal={principal}
+                  onExpired={toLogin}
+                  onDictionary={openDictionary}
+                  onTools={openTools}
+                  overlay={workspaceOverlay}
+                  overlayKey={overlayKey}
+                  onCloseOverlay={closeOverlay}
+                  onBusyChange={setTeacherBusy}
+                />
+              ) : null}
+              {step.view === 'unauthorized' ? (
+                <p role="alert">
+                  Tài khoản này chưa có quyền truy cập giao diện học viên hoặc giáo viên. Vui lòng
+                  liên hệ quản trị viên.
+                </p>
+              ) : null}
+
+              {step.view === 'today' && principal ? (
+                <>
+                  <StudentReturn onClick={() => setStep({ view: 'student' })} />
+                  <p>Tự học độc lập — không phải danh sách bài được giao theo lớp.</p>
+                  <PreviewEntry onOpen={() => setStep({ view: 'lesson-preview' })} />
+                  <TodayScreen
+                    principal={principal}
+                    onContinue={() => void requestNext()}
+                    onLoggedOut={toLogin}
+                  />
+                </>
+              ) : null}
+              {step.view === 'student' && principal && canStudy(principal) ? (
+                <StudentWorkspace
+                  onResumeExercise={
+                    recalledExercise(sessionStorage)
+                      ? () => {
+                          const id = recalledExercise(sessionStorage);
+                          if (id) {
+                            rememberExercise(sessionStorage, id);
+                            setStep({ view: 'exercise', sessionId: id });
+                          }
+                        }
+                      : undefined
+                  }
+                  onDictionary={openDictionary}
+                  onTools={openTools}
+                  overlay={workspaceOverlay}
+                  overlayKey={overlayKey}
+                  onCloseOverlay={closeOverlay}
+                  accountId={principal.publicId}
+                  onResult={onResult}
+                  onExpired={toLogin}
+                  onSelfStudy={() => setStep({ view: 'today' })}
+                  onExercise={(exercise) => {
+                    rememberExercise(sessionStorage, exercise.sessionId);
+                    setStep({ view: 'exercise', sessionId: exercise.sessionId });
+                  }}
+                />
+              ) : null}
+              {step.view === 'lesson-preview' && principal && canStudy(principal) ? (
+                <LessonReader onBack={() => setStep({ view: 'today' })} />
+              ) : null}
+
+              {step.view === 'exercise' ? (
+                <ExerciseScreen
+                  key={step.sessionId}
+                  draft={currentDraft}
+                  sessionId={step.sessionId}
+                  onResult={onResult}
+                  onExpired={toLogin}
+                  onUnavailable={exerciseUnavailable}
+                  onBusyChange={setExerciseBusy}
+                  onLeave={() => {
+                    pauseExercise(sessionStorage, step.sessionId);
+                    setStep({ view: 'student' });
+                  }}
+                />
+              ) : null}
+
+              {step.view === 'result' ? (
+                <>
+                  <StudentReturn onClick={() => setStep({ view: 'student' })} />
+                  <p>
+                    Nút bài tiếp theo sử dụng hàng đợi tự học, không xác nhận hoàn thành bài được
+                    giao.
+                  </p>
+                  <ResultScreen
+                    result={step.result}
+                    onNext={() => void requestNext()}
+                    onToday={() => setStep({ view: 'today' })}
+                    nextBusy={nextBusy}
+                    nextError={nextError}
+                  />
+                </>
+              ) : null}
+            </div>
+          </Suspense>
         </main>
       </div>
     </>
