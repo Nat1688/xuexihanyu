@@ -79,15 +79,15 @@ describe('HANNGU-01 static Hán ngữ page', () => {
     expect(page).not.toContain('Không gian học tập');
   });
 
-  it('embeds all 76 lessons and 760 words with no duplicate meaning inside a lesson', () => {
+  it('embeds all 76 lessons and 812 words with no duplicate meaning inside a lesson', () => {
     const lessons = books.flat();
     expect(books).toHaveLength(6);
     expect(lessons).toHaveLength(76);
-    expect(lessons.reduce((n, l) => n + l.words.length, 0)).toBe(760);
+    expect(lessons.reduce((n, l) => n + l.words.length, 0)).toBe(812);
     for (const l of lessons) expect(new Set(l.words.map((w) => w[2])).size).toBe(l.words.length);
   });
 
-  it('LESSON-RICH-01…06: rich lessons carry consistent rich sections', () => {
+  it('LESSON-RICH-01…07: rich lessons carry consistent rich sections', () => {
     type Drill = {
       t: string;
       o?: string[];
@@ -112,8 +112,9 @@ describe('HANNGU-01 static Hán ngữ page', () => {
       ...Array.from({ length: 10 }, (_, k) => k + 1),
       ...Array.from({ length: 10 }, (_, k) => k + 11),
       ...Array.from({ length: 13 }, (_, k) => k + 1),
+      ...Array.from({ length: 13 }, (_, k) => k + 14),
     ]);
-    expect(lessons.slice(0, 63).every((l) => l.goals)).toBe(true);
+    expect(lessons.every((l) => l.goals)).toBe(true);
     for (const l of rich) {
       expect(l.grammarPoints?.length).toBeGreaterThanOrEqual(3);
       expect(l.talk?.length).toBeGreaterThanOrEqual(2);
@@ -189,6 +190,7 @@ describe('HANNGU-01 static Hán ngữ page', () => {
     }>;
     const items = lessons.flatMap((l) => l.sort ?? []);
     expect(items.length).toBeGreaterThan(150);
+    expect(lessons.slice(63).some((l) => (l.sort ?? []).length > 0)).toBe(true);
     for (const it of items) {
       expect(it.w.length).toBeGreaterThanOrEqual(3);
       expect(it.w.join('')).toBe(it.a);
