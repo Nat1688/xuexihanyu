@@ -203,6 +203,22 @@ describe('HANNGU-01 static Hán ngữ page', () => {
     expect(page).toContain("['order','Sắp xếp câu'");
   });
 
+  it('DRILL-SHUFFLE-01: listen/choice answers are not concentrated at one position', () => {
+    type Drill = { t: string; o?: string[]; a: unknown };
+    for (const book of books as unknown as Array<Array<{ drills?: Drill[] }>>) {
+      const counts = new Map<unknown, number>();
+      let total = 0;
+      for (const l of book)
+        for (const d of l.drills ?? [])
+          if (d.t === 'listen' || d.t === 'choice') {
+            counts.set(d.a, (counts.get(d.a) ?? 0) + 1);
+            total++;
+          }
+      expect(total).toBeGreaterThan(0);
+      expect(Math.max(...counts.values()) / total).toBeLessThanOrEqual(0.6);
+    }
+  });
+
   it('only references relative media paths that the gated location serves', () => {
     for (const l of books.flat())
       for (const [, src] of [...l.audio, ...(l.extraAudio ?? [])])
